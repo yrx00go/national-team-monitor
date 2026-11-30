@@ -452,6 +452,18 @@ jobs:
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
+        # ⚠⚠ 2026-11-30 晚：这一次 deploy 失败过，原因不是我们的代码 ——
+        #   artifact 明明传上去了（2.83 MB，名字也对），deploy-pages 却报
+        #     No artifacts named "github-pages" were found for this workflow run
+        #     Fetching artifact metadata failed. Is githubstatus.com reporting issues…
+        #   这是 GitHub 侧 artifact 元数据接口的抖动，**update / qfq 两个 job 都成功了**，
+        #   数据和页面都是好的，只有最后一跳没发出去。
+        #   ⇒ 这类失败「重跑一次就好」，不要改代码、也不要以为数据错了。
+        #   ⚠ 排查顺序：先看 update 有没有提交（有 → 数据没问题）→ 再看 deploy 的
+        #     报错是不是 artifact 相关（是 → 重跑）→ 都不是才怀疑抓取。
+        #   ⚠ 另外记一笔：**当天 18:00 那次定时任务根本没触发**（11-30 全天只有
+        #     这次 push 触发的运行），所以定时任务不是「一定会在」的依赖项，
+        #     要当天数据就得盯一眼 Actions 页面。
         with:
           path: _site
       - id: deployment
