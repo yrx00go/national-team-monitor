@@ -1084,8 +1084,24 @@ def main():
     # ⚠ 2026-11-27：date.today() 在 CI runner 上是 UTC，北京早上 8 点前会比北京日期早一天；
     #   而这个 today 会写进数据里当「哪一天的情绪」。改用北京日期。
     today = _td.bj_today_str()
+    # ⚠⚠ 2026-12-01 凌晨补：**「抓取那天」≠「这些信息属于哪一天」。**
+    #
+    #   现场：11-30 深夜推 CI，这套脚本跑到时已是 12-01 00:06。
+    #   于是 `'date': today` 把**11-30 收盘的全部信息**（新闻、股吧、热度、
+    #   估值分位、两融口径的大盘）统统标成了 `2026-12-01`。
+    #   而 12-01 那天**还没开盘** —— 页面上写着「12-01 的市场共识」，
+    #   内容却全是 11-30 的。这是拿日期冒充内容，比不写日期更糟。
+    #
+    #   判据用 _td.expect_asof()：「今天已收盘 → 今天」「未收盘/非交易日 → 上一个交易日」。
+    #   这个判断全站只允许有一个出口，不能在这里再写一遍。
+    #   ⚠ 注意 today（日历今天）仍要保留：下面的去重、抓取窗口用它是对的，
+    #     改的只是**写进数据里的那个 date**。
+    try:
+        asof, _why = _td.expect_asof()
+    except Exception:
+        asof = today
     now = _td.bj_stamp()
-    print(f'▶ 抓取市场共识　{today}')
+    print(f'▶ 抓取市场共识　{asof}（抓取于 {today}）')
 
     # 1. 估值分位
     vals = fetch_valuation()
@@ -1247,7 +1263,7 @@ def main():
 
     payload = {
         'at': now,
-        'date': today,
+        'date': asof,
         'valuations': vals,
         'hot_stocks': stocks,
         'plates': plates,

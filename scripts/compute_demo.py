@@ -1700,6 +1700,24 @@ def main():
     #   date.today() 会早一天，lag 全部虚高 1 天（或反过来把真落后藏起来）。
     #   全站的时间口径只允许有一个出口，就是 _td。
     today_real = _td.bj_today_str()
+    # ⚠⚠ 2026-12-01 凌晨补：**「今天」不一定是「该有数据的最后一天」。**
+    #
+    #   现场：11-30 深夜推 CI，runner 跑到 compute_demo 时已是 12-01 00:14。
+    #     于是 today_real = 2026-12-01，而 K 线最新是 11-30 →
+    #     判 `_kd != today_real` → 报 **stale「停在 2026-11-30，需重跑 fetch_kline.py」**。
+    #     可 12-01 那天**还没开盘**，K 线当然不可能有当天那根。
+    #     半夜跑一次 CI，就凭空多出一行红字，还建议人去重跑一个根本没问题的脚本。
+    #
+    #   同一个毛病在「市场共识」那一段也有（sentiment 用今天的日期比）。
+    #
+    #   判据和 _fh.summarize 里完全一样：**用 expect_asof()，不用日历今天。**
+    #   「今天已收盘 → 今天」「未收盘 / 非交易日 → 上一个交易日」，
+    #   这个判断全站只在 _td.expect_asof() 里做一次。
+    #   today_real 保留给「脚本多久没跑」这类真正需要日历天的场合。
+    try:
+        asof, _asof_why = _td.expect_asof()
+    except Exception:
+        asof, _asof_why = today_real, ''
     try:
         health = _fh.summarize(today=today_real)
     except Exception as e:
@@ -1769,12 +1787,14 @@ def main():
             # 这一层也要进体检 —— 否则它挂了没人知道，
             # 页面会一直显示昨天的共识，看起来像今天的。
             _sd = out['sentiment'].get('date') or ''
-            _st = 'ok' if _sd == today_real else (
+            # ⚠ 比 asof 不比 today_real：凌晨跨日时 today_real 是「新的一天」，
+            #   而那天的信息根本还没产生。见上面 asof 的注释。
+            _st = 'ok' if _sd == asof else (
                 'stale' if _sd else 'fail')
             health.append({
                 'key': 'sentiment', 'name': '市场共识（媒体+股吧+热度）',
                 'state': _st, 'last': _sd or None,
-                'lag': _fh._gap(_sd, today_real) if _sd else None,
+                'lag': _fh._gap(_sd, asof) if _sd else None,
                 'got': None, 'want': None,
                 'note': (f'共 {len(out["sentiment"]["news"].get("a_share") or [])} 篇 A股新闻'
                          if _st == 'ok' else f'停在 {_sd}，需重跑 fetch_sentiment.py'),
@@ -1821,12 +1841,13 @@ def main():
             _kd = (_kj.get('to') or '')[:10]
             health.append({
                 'key': 'kline', 'name': 'K 线（上证 / 黄金ETF）',
-                'state': 'ok' if _kd == today_real else ('stale' if _kd else 'fail'),
+                # ⚠ 比 asof 不比 today_real：凌晨跨日时会误报「停在昨天，需重跑」。
+                'state': 'ok' if _kd == asof else ('stale' if _kd else 'fail'),
                 'last': _kd or None,
-                'lag': _fh._gap(_kd, today_real) if _kd else None,
+                'lag': _fh._gap(_kd, asof) if _kd else None,
                 'got': _kj.get('days'), 'want': None,
                 'note': (f'不复权 {(_kj.get("days") or 0)} 根'
-                         if _kd == today_real else f'停在 {_kd}，需重跑 fetch_kline.py'),
+                         if _kd == asof else f'停在 {_kd}，需重跑 fetch_kline.py'),
                 'days_bad': 0, 'days_silent': 0,
             })
         else:
@@ -1865,7 +1886,7 @@ def main():
             #   而是「整个文件是不是空的」+「最新一条离今天多远」。
             _gn = out['gold_survey']['n'] or 0
             _gto = (out['gold_survey']['to'] or '')[:10]
-            _glag = _fh._gap(_gto, today_real) if _gto else None
+            _glag = _fh._gap(_gto, asof) if _gto else None
             if _gn == 0:
                 _gstate = 'fail'
                 _gnote = '一条都没有：中金网限流或改版，先手动跑 fetch_gold_survey.py'
@@ -1927,7 +1948,7 @@ def main():
                 #   **同一件事被两套判据各报一次，页面看起来像有两个数据源。**
                 #   所以先查重：summarize 有就用它的，没有才补一条。
                 _bl = _bc['date']
-                _blag = _fh._gap(_bl, today_real) if _bl else None
+                _blag = _fh._gap(_bl, asof) if _bl else None
                 _has = any(h.get('key') == 'bond_equity' for h in health)
                 if not _has:
                     if _blag is not None and _blag > 5:
@@ -1990,7 +2011,7 @@ def main():
             #   连着空几天就说明 snapshot_consensus.py 没在跑或被跳过了。
             _cn = out['consensus_hist']['n'] or 0
             _cto = (out['consensus_hist']['to'] or '')[:10]
-            _clag = _fh._gap(_cto, today_real) if _cto else None
+            _clag = _fh._gap(_cto, asof) if _cto else None
             if _cn == 0:
                 _cstate = 'fail'
                 _cnote = '存档是空的：今天的共识没有被保存下来，且无法补回'
