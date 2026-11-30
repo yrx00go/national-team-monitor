@@ -1146,12 +1146,21 @@ document.getElementById('upd').textContent=D.updated_at;
       <span class="fh-st">${esc(st)}</span>${note}</div>`;
   }
 
-  // ⚠ 手机上不能把 7 行全铺开：实测 390px 时整栏 570px 高，
-  //   首屏内容被整个推下去 —— 那是「报出来了但挡着正事」，和没报一样糟。
-  //   所以窄屏默认【只展开有问题的】，正常的收成一行「其余 N 项正常」。
-  //   桌面上空间够，全铺开。
-  const narrow = window.matchMedia('(max-width:640px)').matches;
-  const show = (!narrow || !bad.length) ? rows : bad;
+  // ⚠⚠ 2026-11-30 OO 定的：这一栏**只列有问题的**，正常的不要铺。
+  //   她的原话：「把数据体检 ✓ 的内容去掉，只留下警告的内容」。
+  //
+  //   原来是「窄屏只展开有问题的、桌面全铺开」—— 理由是手机上 20 行会占
+  //   570px、把首屏推下去。但桌面全铺开其实同样在制造噪音：20 行里
+  //   19 行是 ✓，真正要看的那 1 行反而被稀释掉了。**体检栏的价值在信噪比，
+  //   不在覆盖率。**
+  //
+  //   ⚠ 但「不显示」≠「没检查」。正常行删掉之后必须留一句交代，否则
+  //     「这栏是空的」会被读成「体检没跑」—— 而这正是本函数开头那句
+  //     「让今天没抓到没法再藏起来」要防的。所以：
+  //       · 有问题 → 只铺有问题的 + 一行「其余 N 项正常（点开看全部）」
+  //       · 全正常 → 就一行「N 项全部正常（点开看全部）」
+  //     两种情况都还能点开看全部，**收起不是不让看，是不挡路**。
+  const show = bad;
   const hidden = rows.length - show.length;
 
   // 汇总文字：正常时只说一句，异常时必须说清几项、最严重的是哪项。
@@ -1204,18 +1213,24 @@ document.getElementById('upd').textContent=D.updated_at;
   }
 
   bd.innerHTML=(function(){
-    // 桌面：全铺开。窄屏：只铺有问题的 + 一行「其余 N 项正常」。
-    // 窄屏点「其余 N 项正常」那一行可以展开全部 —— 收起是为了不挡首屏，
-    // 不是不让看。
-    if(hidden>0){
-      return show.map(line).join('') +
-        `<div class="fh-row fh-more" id="fhMore" role="button" tabindex="0"
-              style="cursor:pointer">
+    // 默认只铺有问题的；「其余 N 项正常」那一行点开才铺全部。
+    // ⚠ 全正常时也要给一行 —— 空的体检栏和「体检没跑」长得一模一样。
+    if(!show.length){
+      return `<div class="fh-row fh-more" id="fhMore" role="button" tabindex="0"
+                   style="cursor:pointer">
            <span class="fh-ico">＋</span>
-           <span class="fh-nm" style="color:#78716C">其余 ${hidden} 项正常（点开看全部）</span>
+           <span class="fh-nm" style="color:#78716C">${rows.length} 项全部正常（点开看全部）</span>
          </div>`;
     }
-    return rows.map(line).join('');
+    // ⚠ hidden===0（全部都有问题）时不能写「其余 0 项正常」—— 那是句废话，
+    //   而且会让「点开看全部」变成一个什么都没发生的按钮。
+    if(hidden<=0) return show.map(line).join('');
+    return show.map(line).join('') +
+      `<div class="fh-row fh-more" id="fhMore" role="button" tabindex="0"
+            style="cursor:pointer">
+         <span class="fh-ico">＋</span>
+         <span class="fh-nm" style="color:#78716C">其余 ${hidden} 项正常（点开看全部）</span>
+       </div>`;
   })();
 
   function toggle(){
