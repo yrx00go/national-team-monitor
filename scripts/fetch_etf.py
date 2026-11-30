@@ -22,6 +22,7 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _fh          # 数据源健康上报，见 _fh.py 开头的说明
+import _td          # 交易日历 + 北京时钟，见 _td.py 开头的说明
 import _universe    # 全站唯一的标的清单，见 _universe.py 开头的说明
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,12 +111,12 @@ def main():
 
     if args and args[0] == '--backfill':
         n = int(args[1]) if len(args) > 1 else 120
-        end = date.today()
+        end = _td.bj_today()
         dates = [(end - timedelta(days=i)).isoformat() for i in range(n)][::-1]
     elif args:
         dates = args
     else:
-        dates = [(date.today() - timedelta(days=i)).isoformat() for i in range(4)][::-1]
+        dates = [(_td.bj_today() - timedelta(days=i)).isoformat() for i in range(4)][::-1]
 
     sse_added = 0
     sse_core = [w[1] for w in WATCH if w[3] == 'SSE' and w[4] == 'core']
@@ -208,7 +209,11 @@ def main():
     #   拉取异常 → 记 fail 并写清原因。
     last_td = sse_days[-1] if sse_days else None
     want = len(sse_core)
-    if sse_added == 0 and last_td != date.today().isoformat():
+    # ⚠ 2026-11-30：`date.today()` → 北京日期。
+    #   runner 是 UTC，UTC 16:00 之后（= 北京次日 00:00 后）这个比较会判错，
+    #   把「今天已有」说成「今天没有」或者反过来。全站只有一个时钟口径。
+    _today = _td.bj_today_str()
+    if sse_added == 0 and last_td != _today:
         _fh.report('shares', 'ETF 份额（上交所，全站唯一事实层）', 'ok',
                    last=last_td, got=want, want=want,
                    note='今日无新数据（非交易日或尚未发布）')

@@ -455,6 +455,50 @@ def _fetch_shares(start, end):
     json.dump(dict(sorted(hist.items())), open(fp, 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'份额完成：{len(hist)} 天 → {fp}')
 
+    # ── 上报 ────────────────────────────────────────────────────────────
+    # ⚠⚠⚠ 2026-11-30 深夜补。这是「数据明明更新了、页面却说没更新」的根因。
+    #
+    #   现场：11-30 晚上
+    #     22:03  fetch_etf.py 跑 → 上交所还没发布 → 记一笔
+    #            「ok / last=2026-11-27 / 今日无新数据」
+    #     22:1x  fetch_history.py --shares-only 跑 → 上交所发布了
+    #            → 把 11-30 的份额**写进了 shares.json**
+    #            → **但它一行状态都没上报**
+    #
+    #   于是 shares.json 里明明白白有 11-30，体检栏却还读着 22:03 那条
+    #   「停在 11-27」。**同一个提交里，数据和自述互相矛盾。**
+    #   用户看到的就是「11.30 号没更新吗」—— 而净流入其实已经算对了
+    #   （flows 里 11-30 是 −145.76 亿，确实用了当天份额）。
+    #
+    #   为什么之前没发现：两条写入路径只有一条上报。
+    #   份额有【两个入口】（fetch_etf 的日常抓取、fetch_history 的回补），
+    #   而「数据改了要记账」这件事只写在了其中一个入口里 ——
+    #   和「改一处忘一处」是同一个病的第 N 次。
+    #
+    #   ⇒ 记账的责任属于**文件**，不属于**某个脚本**：
+    #     谁最后写了 shares.json，谁就要把 shares 的当前状态说清楚。
+    #     这里按「落地后的事实」上报，而不是按「本次抓到了几只」上报，
+    #     所以即使本次一只没补（todo 为空），也不会把状态说错。
+    _sse_days = sorted(k for k, v in hist.items() if '510300' in v)
+    _last = _sse_days[-1] if _sse_days else None
+    _core = [u[0] for u in _universe.UNIVERSE if u[3] == 'SSE' and u[5] == 'core']
+    _got = len([c for c in _core if c in (hist.get(_last) or {})])
+    _today = _td.bj_today_str()
+    if not _last:
+        _fh.report('shares', 'ETF 份额（上交所，全站唯一事实层）', 'fail',
+                   last=None, got=_got, want=len(_core),
+                   note='shares.json 里没有任何交易日')
+    elif _last != _today:
+        # 和 fetch_etf 的措辞保持一致：非交易日/未发布不是错误，只是数据没前进。
+        _fh.report('shares', 'ETF 份额（上交所，全站唯一事实层）', 'ok',
+                   last=_last, got=_got, want=len(_core),
+                   note='今日无新数据（非交易日或尚未发布）')
+    else:
+        _added = len([d for d in todo if d in (_sse_days or [])]) if todo else 0
+        _fh.report('shares', 'ETF 份额（上交所，全站唯一事实层）', 'ok',
+                   last=_last, got=_got, want=len(_core),
+                   note=f'本次新增 {_added} 天' if _added else '本次无新增（回补）')
+
 
 if __name__ == '__main__':
     main()
