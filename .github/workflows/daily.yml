@@ -87,7 +87,21 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # ⚠⚠ 2026-11-30 晚：20 分钟不够了，改成 40。
+    #
+    #   那天 update 跑了 20m15s 撞上上限被【取消】，deploy 因此没有执行
+    #   —— 页面一整天停在 11-28，而数据其实早就抓到了。
+    #   关键区别：**撞超时是 cancel 不是 fail**，所以 update 里最后那步
+    #   「提交数据」根本没跑到，仓库里什么都没留下，看起来就像「没更新」。
+    #
+    #   为什么突然变慢（本地同样从 6 分钟变 14 分钟）：
+    #   各家源今天普遍在限流/退避重试（东财股吧直接返回空壳页、上交所慢），
+    #   而重试链是睡出来的（_net 的退避 + 各脚本 2s/4s/8s），源一慢，时间就线性上去。
+    #   ⇒ 上限要按「最慢的一天」设，不能按「平常的一天」设。
+    #     平常 8-10 分钟，留一倍余量 = 40。
+    #   ⚠ 但别设成 2 小时：真挂在某个源上时，我们希望它是「失败」而不是
+    #     「拖到把下一次定时任务顶掉」（同一个 concurrency group）。
+    timeout-minutes: 40
     # ⚠ 必须显式声明 outputs，否则 deploy 里的 needs.update.outputs.changed 永远是空，
     #   `if: != 'false'` 会判成 skip —— 页面就再也不会更新了（这个坑很隐蔽）
     outputs:
@@ -297,7 +311,8 @@ jobs:
     needs: update
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 同 update：今天实测 8m57s，离 15 分钟只剩 6 分钟余量，放宽到 25。
+    timeout-minutes: 25
     steps:
       - name: 检出
         uses: actions/checkout@v4
