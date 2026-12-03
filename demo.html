@@ -292,6 +292,98 @@ tr:hover td{background:#FCFCFB}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px}
 @media(max-width:900px){.grid2{grid-template-columns:1fr}}
 
+/* ── 观察池卡片（2026-12-01）───────────────────────────────── */
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:11px}
+.wcard{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+.wcard h4{font-size:13px;font-weight:600;margin-bottom:3px;display:flex;align-items:baseline;gap:6px}
+.wcard .m{font-size:11px;color:var(--tx3);margin-bottom:8px;font-variant-numeric:tabular-nums;
+  line-height:1.7}
+.wcard .why{font-size:12px;line-height:1.78;color:var(--tx2);margin-bottom:9px;
+  padding-left:9px;border-left:2px solid var(--line2)}
+.wcard .kh{font-size:10.5px;color:var(--tx3);margin-bottom:4px;letter-spacing:.04em}
+.wcard ol{margin:0;padding-left:17px;font-size:11.5px;color:var(--tx2);line-height:1.75}
+.wcard ol li{margin-bottom:3px}
+.wcard ol li::marker{color:var(--tx3);font-size:10px}
+th.srt{cursor:pointer;user-select:none}
+th.srt:hover{color:var(--tx2)}
+th.srt.on{color:var(--tx)}
+/* ⚠ 窄屏必须给表格一个最小宽度，否则 table{width:100%} 会把 10 列平摊进 370px，
+   名称列被压成一个字一行（实测「东鹏饮料」竖排成四行），比横向滚动难读得多。
+   滚动条交给外层的 .tblwrap{overflow:auto}。
+   ⚠ 用 #pane-watch 限定作用域：股息率页那张 9 列表格有自己的排法，别一起改。 */
+#pane-watch table{min-width:720px}
+#pane-watch td:nth-child(-n+3){white-space:nowrap}
+
+/* ── 全池 35（第 10 个页签，2026-12-01）──────────────────────────
+   ⚠ 这一页和左边「观察池」是【两套视图】，不是同一张表的两个版本：
+       观察池   10 只 · 只放自选 · 气泡图 + 卡片 · 讲「它在争什么」
+       全池 35  35 只 · 自选 9 + 大摩 26 · 表 + 行内展开 · 讲「按行业摆开哪格空了」
+     两页数同源（腾讯 qt 快照、不复权、股息率用数据源最近一年），同一只应该一致；
+     跨收盘各抓一次会差一点，那是正常的，别去「对齐」。
+   ⚠ 为什么留两份不合并：OO 2026-12-01 说「不要同步，新增一个页签」。
+     观察池那 10 只是她逐只写过话的版本，覆盖掉就丢了原始表述。 */
+.poolbar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:0 0 9px}
+.poolbar .lbl{font-size:11px;color:var(--tx3);margin-right:2px;letter-spacing:.04em}
+.pfbtn{background:var(--card);border:1px solid var(--line2);border-radius:15px;
+  padding:4px 11px;font-size:12px;color:var(--tx2);cursor:pointer;font-family:inherit;white-space:nowrap}
+.pfbtn:hover{border-color:var(--tx3)}
+.pfbtn.on{background:var(--tx);color:#fff;border-color:var(--tx);font-weight:600}
+.pfbtn i{font-style:normal;font-size:10px;opacity:.6;margin-left:3px}
+#poolIndBar{margin-bottom:13px}
+#poolIndBar .pfbtn{padding:3px 9px;font-size:11.5px;border-radius:13px}
+#pane-pool table{min-width:760px}
+/* 这一页 35 行，用全局的 max-height:560px 只露 5 行，滚起来像在挤牙膏。
+   单独抬到 72vh：既不会让页面无限长，又能一眼看见大半个池子。
+   ⚠ 别改成 none —— 展开某一行后页面高度会跳，读的人找不到自己刚才点的是哪行。 */
+#pane-pool .tblwrap{max-height:min(72vh,920px)}
+/* ⚠⚠ 这条必须用 tr.prow 限死，2026-12-01 同一个坑踩了两次：
+   先写 td:first-child，改成 td:nth-child(-n+2) 之后**又**命中了展开行 ——
+   展开行只有一个 td，它既算 first-child 也算 nth-child(1)，于是整块 nowrap，
+   「在争什么」那段话一行排到 800px 外，390 宽手机右边缘直接切掉半句
+   （截图里读到「（净利 +8」就没了）。**限 nowrap 时，作用域要给到数据行，
+   不能给到 td —— td 这个选择器在展开行里是唯一的那个格子。** */
+#pane-pool tbody tr.prow td:nth-child(-n+2){white-space:nowrap}
+#pane-pool tbody tr.prow{cursor:pointer}
+#pane-pool tbody tr.prow:hover td{background:#FCFCFB}
+#pane-pool tbody tr.prow.open td{background:#F4F6F9}
+#pane-pool .car{display:inline-block;width:11px;font-size:9px;color:var(--tx3);
+  transition:transform .15s}
+#pane-pool tr.prow.open .car{transform:rotate(90deg);color:var(--tx2)}
+#pane-pool .nm{font-weight:600}
+#pane-pool .cd{margin-left:5px}
+#pane-pool tbody tr.pgh td{background:#F5F5F4;font-size:11.5px;font-weight:600;
+  color:var(--tx);padding:6px 9px;border-bottom:1px solid var(--line2)}
+#pane-pool tbody tr.pgh span{font-weight:400;color:var(--tx3);margin-left:8px;font-size:11px}
+#pane-pool tbody tr.pdtl>td{padding:0;background:#FBFBFA;border-bottom:1px solid var(--line2)}
+.pbox{padding:15px 16px 16px;border-left:3px solid var(--line2)}
+/* ⚠ 这里的类名全部带 p 前缀且只在本块用（phead/pname/pmeta/pks/pfoot）。
+   2026-12-01 踩过：原来叫 .ph，撞上全局 .ph{justify-content:space-between} ——
+   我给 .pbox .ph 重写了一遍，但唯独没写 justify-content，于是它的 space-between
+   照旧生效，标题被撑成两端对齐（股票名在左、行业在最右）。**改写一个类时，
+   原规则里每一项都要重新表态，漏掉的那项会安静地活着。** */
+.pbox .phead{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:baseline;
+  gap:9px;margin-bottom:3px}
+.pbox .pname{font-size:15.5px;font-weight:600;letter-spacing:-.01em}
+.pbox .pmeta{display:flex;flex-wrap:wrap;gap:16px;margin:11px 0 13px;padding:10px 0;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:11px;color:var(--tx3)}
+.pbox .pmeta b{color:var(--tx);font-size:13px;margin-left:4px;font-variant-numeric:tabular-nums}
+.pbox .pwhy{font-size:13px;color:var(--tx2);line-height:1.85;margin:0 0 13px}
+.pbox .pwhy strong{color:var(--tx)}
+.pbox .pcal{font-size:12px;color:var(--tx2);line-height:1.8;margin:0 0 13px;
+  padding:9px 11px;background:#FFF;border:1px solid var(--line);border-radius:6px}
+.pbox .pkt{font-size:10.5px;letter-spacing:.1em;color:var(--tx3);font-weight:600;margin-bottom:6px}
+.pbox .pks{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.pbox .pks div{background:#fff;border:1px solid var(--line);border-radius:6px;
+  padding:9px 11px;font-size:12px;color:var(--tx2);line-height:1.7;
+  overflow-wrap:anywhere}
+.pbox .pks div b{display:block;font-size:12px;color:var(--tx3);margin-bottom:4px}
+.pbox .pfoot{font-size:11.5px;color:var(--tx3);margin-top:11px;line-height:1.75}
+@media(max-width:760px){
+  .pbox .pks{grid-template-columns:1fr}
+  /* 展开块只有一列 td，会跟着表格 760px 宽被右裁。钉在左边、按视口宽收窄。 */
+  .pbox{position:sticky;left:0;width:calc(100vw - 34px)}
+}
+
 .src{margin-top:30px;padding-top:15px;border-top:1px solid var(--line);font-size:11px;color:var(--tx3);line-height:1.85}
 .src b{color:var(--tx2);font-weight:600}
 details{margin-top:9px}summary{cursor:pointer;font-size:11.5px;color:#1D4ED8;outline:none}
@@ -303,6 +395,12 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:#F5F5F4;
 .t-lo{background:#DCFCE7;color:#166534}
 .t-mid{background:#F5F5F4;color:#78716C}
 .t-watch{background:#DBEAFE;color:#1D4ED8}
+/* 全池 35 用的三种状态标签。含义不是「好坏」，是三件不同的事：
+   新入池＝还没被核过；在池＝已核过、留观；降级观察＝核过、但结论变差。
+   所以配色是「琥珀 / 中性 / 红」，不用绿 —— 绿灯会让「降级」看着像好事。 */
+.t-new{background:#FEF3C7;color:#92400E}
+.t-hold{background:#F5F5F4;color:#57534E}
+.t-down{background:#FEE2E2;color:#991B1B}
 tr.watch td{background:#F2F7FF}
 tr.grp td{background:#E8F0FE;color:#1D4ED8;font-size:11.5px;font-weight:600;padding:5px 10px}
 tr.grp span{font-weight:400;color:#64748B}
@@ -404,6 +502,8 @@ tr.grp span{font-weight:400;color:#64748B}
   <button data-pane="single">单只 ETF</button>
   <button data-pane="inst">国家队持仓基准</button>
   <button data-pane="divi">股息率监控</button>
+  <button data-pane="watch">观察池</button>
+  <button data-pane="pool">全池 35</button>
   <button data-pane="bond">股债比价</button>
   <button data-pane="consensus">市场共识</button>
   <button data-pane="overlay">历史叠加</button>
@@ -601,6 +701,67 @@ tr.grp span{font-weight:400;color:#64748B}
 <!-- ========== 股息率 ========== -->
 <div class="pane" id="pane-divi">
   <div id="diviBody"></div>
+</div>
+
+<!-- ========== 观察池（第 9 页，2026-12-01 增） ==========
+     和左边「股息率监控」是两套清单、两套口径，不能混读：
+
+       股息率监控  16 只 · 股息率 = 自算年化分红 ÷ 不复权价 · 有买卖线
+       观察池      10 只 · 行情快照，股息率用数据源口径 · 无买卖线
+
+     交集只有 2 只（平安、雅戈尔），这 2 只在两页上会差 0.0x 个点，是正常的。
+     这页的定位是「它在争什么 + 看哪三个数」，**不是买入清单**：
+     不写目标价、不写建议仓位、不写「可买」。这条来自她自己写的候选池 §九 第 5 条。 -->
+<div class="pane" id="pane-watch">
+  <div id="watchBody"></div>
+</div>
+
+<!-- ========== 全池 35 ==========
+     ⚠ 这一页是【新增】的，不是上一页的替代（OO 2026-12-01：不要同步，新增一个页签）。
+       两页并存，各回答一个问题：
+         观察池   10 只 = 自选，讲「这一只在争什么、看哪三个数」
+         全池 35  35 只 = 自选 9 + 大摩名单 26，讲「按行业摆开，哪格是空的、哪格塞了 5 家」
+
+     ⚠ 这一页为什么值得单独存在：上一页只有 10 只，10 只的池子看不出结构；
+       35 只一并排开才看得见「银行 5 家 / 电力设备 3 家 / 交通运输 2 家」这种分布，
+       也才看得见「军工、传媒、房地产一格都没有」。**行业分布本身就是一条结论。**
+
+     ⚠ 大摩那 26 只不写公司研究，只写「名单角色」和三条名单条件。
+       原因是它们进池靠的是【条件】（沪深300 + 大摩超配 + 息率 > 2.2%），不是研究。
+       给它们逐只编故事，等于把一份套利适配清单伪装成选股结论。 -->
+<div class="pane" id="pane-pool">
+  <div class="poolbar" id="poolGrpBar">
+    <span class="lbl">组</span>
+    <button class="pfbtn on" data-g="all">全部<i id="pgAll">35</i></button>
+    <button class="pfbtn" data-g="self">自选<i id="pgSelf">9</i></button>
+    <button class="pfbtn" data-g="ms">大摩名单<i id="pgMs">26</i></button>
+    <button class="pfbtn" id="poolGrpToggle"
+      title="按行业分段：每段带只数与股息率中位数">按行业分组</button>
+  </div>
+  <div class="poolbar" id="poolIndBar"></div>
+  <div class="tblwrap">
+    <table>
+      <thead><tr>
+        <th>名称</th><th>行业</th><th>状态</th>
+        <th class="num srt" data-k="p">现价</th>
+        <th class="num srt" data-k="ytd">年内</th>
+        <th class="num srt" data-k="pe">PE</th>
+        <th class="num srt" data-k="pb">PB</th>
+        <th class="num srt" data-k="dy">股息率</th>
+        <th class="num srt" data-k="mc">市值亿</th>
+        <th class="srt" data-k="chk">下次核</th>
+      </tr></thead>
+      <tbody id="poolBody"></tbody>
+    </table>
+  </div>
+  <p style="font-size:11.5px;color:var(--tx3);margin-top:11px;line-height:1.8">
+    <b style="color:var(--tx2)">点任意一行展开</b>：自选 9 只给「在争什么 + 三个观察点」，
+    大摩 26 只给「名单角色 + 三条名单条件」。
+    股息率是<b style="color:var(--tx2)">数据源「最近一年」口径</b>，与左边「股息率监控」页的自算 TTM
+    不是同一个式子，两页数字差 0.0x 个点是正常的、不要混读。
+    这一页<b style="color:var(--tx2)">不写目标价、不写建议仓位、不写「可买」</b> ——
+    它是候选池，不是买入清单。
+  </p>
 </div>
 
 <!-- ========== 市场共识 ==========
@@ -913,12 +1074,22 @@ tr.grp span{font-weight:400;color:#64748B}
 <script id="DIVI" type="application/json">__DIVI__</script>
 <script id="OVERLAY" type="application/json">__OVERLAY__</script>
 <script id="ARTICLE" type="application/json">__ARTICLE__</script>
+<script id="WATCH" type="application/json">__WATCH__</script>
+<script id="POOL" type="application/json">__POOL__</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
 const D = JSON.parse(document.getElementById('DEMO').textContent);
 const V = JSON.parse(document.getElementById('DIVI').textContent);
 const OV = JSON.parse(document.getElementById('OVERLAY').textContent);
 const ART = JSON.parse(document.getElementById('ARTICLE').textContent);
+// ⚠ 变量名用 W，不用 V —— V 已经是股息率页的数据对象（见 1305 行附近同一个坑）
+const W = JSON.parse(document.getElementById('WATCH').textContent);
+// 全池 35（第 10 个页签）。结构 {updated_at, price_time, intraday, rows:[…]}
+// ⚠ 行内字段是【短名】：c 代码 / n 名称 / ind 行业 / g 组 / cls 标签样式 / st 状态
+//   chk 下次核 / p 现价 / ytd 年内 / pe / pb / dy 股息率 / mc 市值亿
+//   自选 9 只另有 why(在争什么) + k(三个观察点)；大摩 26 只另有 note(名单角色)
+//   + msv(大摩原表息率) + band(档位)。页面按 g 字段分两种展开，别混。
+const P = JSON.parse(document.getElementById('POOL').textContent);
 const C_UP='#DC2626', C_DOWN='#16A34A', C_LINE='#1D4ED8', C_GRAY='#A8A29E', C_AMBER='#B45309';
 const fmt=(v,d=1)=>v==null?'—':Number(v).toFixed(d);
 const sgn=(v,d=1)=>v==null?'—':(v>0?'+':'')+Number(v).toFixed(d);
@@ -3291,7 +3462,7 @@ D.rows.concat(D.thin||[]).forEach(r=>{
     '银行':{note:'5 家银行同组对照；买卖线是原有策略配置，照旧生效，不是观察仓'},
     '险企观察仓':{note:'只观察，不含买入建议；平安买卖线 5.0/2.0 保留，新华未设线',watch:1},
     '三桶油观察':{note:'只观察，不含买入建议；三只均未设买卖线（你给数字我再加）',watch:1},
-    '':{note:'未分组；茅台、顺丰未设买卖线，金租、白药、长电保留原有的线'},
+    '':{note:'未分组；茅台、顺丰、雅戈尔未设买卖线，金租、白药、长电保留原有的线'},
   };
   const kpi=[
     {k:'监控标的',v:rows.length,u:'只'},
@@ -3360,6 +3531,16 @@ D.rows.concat(D.thin||[]).forEach(r=>{
   <b>分组是展示顺序，不是交易信号</b>：银行组 5 家保留各自原有的买卖线，险企和观察仓不设线。
   <b>三桶油</b>（中国石油 / 中国石化 / 中国海油）与 <b>顺丰控股（002352，深市）</b>已加入，
   这四只都是纯观察、<b>未设买卖线</b> —— 要设线给出数字再加。<br><br>
+  <b>2026-12-01 新增雅戈尔（600177，沪市）</b>：纯观察、未设买卖线。
+  它进这个池子不是硬塞 —— 证金公司持它 <b>5.576%、2.5113 亿股</b>（2026-09-30 十大流通股东），
+  本来就是国家队持仓标的。⚠ 但两条数据链是分开的：股息率看「分红 ÷ 股价」，
+  证金持股看季报，<b>别把前者读成后者的证据</b>。<br>
+  ⚠ <b>它的股息率读数偏低，原因在派息结构、不是算错</b>：雅戈尔是<b>季度派息</b>
+  （FY2025 四笔：0.08 + 0.08 + 0.08 + 0.20 ＝ <b>0.44 元</b>），
+  而站内口径只做「中期 + 年度」两笔配对，落在 0.20 + 0.20 ＝ <b>0.40 元 → 4.33%</b>。
+  按 FY2025 实际派息算应为 <b>4.76%</b>，差 0.43 个点。这个 0.40 同时也等于「2025 年度末期 + 2026 中期」
+  的前瞻 run-rate，两种读法在这里碰巧同值，<b>但区间上下沿（3.55%–7.81%）是按 0.40 那套算的</b>，
+  跟银行组比高低时记得它被低估了。<br><br>
   <b>2026-11-27 修的一个错，会让部分历史曲线看起来「变了」：</b>
   「最新一期中期 + 上一财年年度」这条规则，只在<b>上一财年本身就是「中期 + 年度」结构</b>时成立 ——
   那种情况下 12-31 那一笔是<b>尾款</b>（全年总额减去已派的中期）。但一家公司<b>第一次</b>改成年内两次派息时，
@@ -4259,6 +4440,511 @@ window.__initOverlayCharts=function(){
   });
 };
 
+// ══════════════════════════════════════════════════════════════════
+// 观察池（第 9 页，2026-12-01 增）
+//
+// ⚠ 这一页和「股息率监控」是两类东西，写在一起会被当成同一套信号：
+//   股息率监控  16 只 · 股息率自算（年化分红÷不复权价）· 有买卖线 · 有历史曲线
+//   观察池      10 只 · 行情快照 · 股息率用数据源口径 · 无买卖线 · 无曲线
+//   交集只有 2 只（平安、雅戈尔），这 2 只两页数字差 0.0x 个点是正常的。
+//
+// ⚠ 三条不能破的：不写目标价、不写建议仓位、不写「可买」。
+//   这是她 2026-10-23 定的配置型体系（主动权益压到 6%、个股降为可选）里
+//   自己写进候选池 §九 的第 5 条缺陷。观察池一旦出现买点，就变成了第二套交易信号。
+// ══════════════════════════════════════════════════════════════════
+(function(){
+  const body=document.getElementById('watchBody');
+  if(!body||!W||!W.rows||!W.rows.length) return;
+  const R=W.rows;
+
+  // 简称：气泡上只能放 2–3 个字，全称会互相压住。
+  const SHORT={'601318':'平安','601601':'太保','600177':'雅戈尔','300750':'宁德',
+    '605499':'东鹏','605117':'德业','600660':'福耀','600941':'移动',
+    '601985':'核电','601066':'建投'};
+  // 标签偏移：dy<0 表示贴球体【上缘】外再让 dy 像素，dy>0 表示贴【下缘】外。
+  // ⚠ 不能写死「y-13」—— 移动的球半径 22px、雅戈尔只有 8px，同一个偏移
+  //   会让大球的标签直接压在球心。所以偏移必须按各自半径算（见 afterDatasetsDraw）。
+  // 平安/太保坐标只差 1.5 个点的年内涨跌，一个放上、一个放下，否则必然叠字。
+  const LBL={'601318':[0,-7],'601601':[9,7],'600177':[0,-7],'300750':[9,7],
+    '605499':[-12,-7],'605117':[0,7],'600660':[0,7],'600941':[0,-7],
+    '601985':[0,-7],'601066':[0,7]};
+  const GRP=[['险企观察','#1D4ED8'],['点名新增','#B45309'],['规则跟踪','#7C3AED']];
+
+  const dys=R.map(r=>r.dy).filter(v=>v!=null).sort((a,b)=>a-b);
+  const med=dys.length?(dys.length%2?dys[(dys.length-1)/2]:(dys[dys.length/2-1]+dys[dys.length/2])/2):null;
+  const avg=dys.length?dys.reduce((a,b)=>a+b,0)/dys.length:null;
+  const broken=R.filter(r=>r.pb!=null&&r.pb<1);
+  const down=R.filter(r=>r.ytd!=null&&r.ytd<0);
+  const ups=R.filter(r=>r.ytd!=null&&r.ytd>=0);
+  const cnt=g=>R.filter(r=>r.grp===g).length;
+
+  const KPI=[
+    ['池内标的',R.length,'只',`险企 ${cnt('险企观察')}　点名 ${cnt('点名新增')}　规则 ${cnt('规则跟踪')}`],
+    ['股息率中位',fmt(med,2),'%',`均值 ${fmt(avg,2)}%　数据源口径，非自算 TTM`],
+    ['破净 PB<1',broken.length,'只',broken.map(r=>r.name+' '+fmt(r.pb,2)).join('　')||'无'],
+    ['年内下跌',down.length,'只',`上涨 ${ups.length} 只：${ups.map(r=>r.name).join('、')}`],
+  ];
+
+  // 表头定义。sortable 的走数值，其余按字符串。
+  const COLS=[['name','名称'],['grp','组'],['price','现价'],['chg','今日'],
+    ['ytd','年内'],['pe','PE'],['pb','PB'],['mc','市值'],['dy','股息率']];
+
+  let sk='ytd', sd=1;
+
+  function tbodyHTML(){
+    const rows=[...R].sort((a,b)=>{
+      const x=a[sk],y=b[sk];
+      if(x==null&&y==null)return 0;
+      if(x==null)return 1;
+      if(y==null)return -1;
+      return (typeof x==='string'?String(x).localeCompare(String(y)):x-y)*sd;
+    });
+    return rows.map(r=>{
+      const cls=GRP.find(g=>g[0]===r.grp)?.[1]||'#78716C';
+      const yc=r.ytd==null?'mut':(r.ytd>=0?'up':'down');
+      const cc=r.chg==null?'mut':(r.chg>=0?'up':'down');
+      return `<tr>
+        <td><b>${r.name}</b></td>
+        <td><span style="font-size:10.5px;color:${cls};border:1px solid ${cls}44;
+             border-radius:10px;padding:1px 7px;white-space:nowrap">${r.grp}</span></td>
+        <td class="cd">${r.code}</td>
+        <td class="num">${fmt(r.price,2)}</td>
+        <td class="num ${cc}">${sgn(r.chg,2)}%</td>
+        <td class="num ${yc}"><b>${sgn(r.ytd,2)}%</b></td>
+        <td class="num">${fmt(r.pe,2)}</td>
+        <td class="num ${r.pb!=null&&r.pb<1?'up':''}">${fmt(r.pb,2)}</td>
+        <td class="num mut">${r.mc==null?'—':fmt(r.mc,0)}</td>
+        <td class="num"><b>${fmt(r.dy,2)}%</b></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function theadHTML(){
+    return `<tr><th class="srt" data-k="name">名称</th><th class="srt" data-k="grp">组</th>
+      <th class="srt" data-k="code">代码</th>
+      ${COLS.slice(2).map(([k,t])=>
+        `<th class="srt num ${k===sk?'on':''}" data-k="${k}">${t}${k===sk?(sd>0?' ↑':' ↓'):''}</th>`
+      ).join('')}</tr>`;
+  }
+
+  const cards=GRP.map(([g,c])=>`
+    <div style="margin-bottom:15px">
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:9px">
+        <i style="width:8px;height:8px;border-radius:2px;background:${c};display:inline-block"></i>
+        <b style="font-size:12.5px">${g}</b>
+        <span style="font-size:11px;color:var(--tx3)">${cnt(g)} 只</span>
+      </div>
+      <div class="wgrid">${R.filter(r=>r.grp===g).map(r=>`
+        <div class="wcard">
+          <h4>${r.name}<span class="cd">${r.code}</span></h4>
+          <div class="m">${fmt(r.price,2)} 元　年内 <span class="${r.ytd>=0?'up':'down'}">${sgn(r.ytd,2)}%</span>
+            　PE ${fmt(r.pe,2)}　PB ${fmt(r.pb,2)}　股息 ${fmt(r.dy,2)}%</div>
+          <div class="why">${r.why}</div>
+          <div class="kh">看这三个数</div>
+          <ol>${r.k.map(t=>`<li>${t}</li>`).join('')}</ol>
+        </div>`).join('')}</div>
+    </div>`).join('');
+
+  const stamp=W.price_time||W.updated_at||'';
+  const intra=W.intraday
+    ? `<span class="warn" style="color:#B45309"><b>${stamp} 盘中快照，不是收盘价</b></span>　`
+    : `行情时刻 <b>${stamp}</b>（收盘）　`;
+
+  body.innerHTML=`
+  <div class="cov" style="border-left:3px solid #1D4ED8">
+    ${intra}数据源：${W.src||'腾讯行情'}　·　先说清楚：<b>这一页不是买入清单</b>。<br>
+    它只回答两个问题——<b>它在争什么</b>（每张卡片的第一段）、<b>接下来该看哪三个数</b>。
+    不写目标价、不写建议仓位、不写「可买」。<br>
+    <span class="warn">与左边「股息率监控」不同口径：</span>那一页 16 只、股息率自算（年化分红 ÷ 不复权价）、带买卖线；
+    这一页 10 只、股息率用数据源给的最近一年、<b>没有买卖线</b>。交集 2 只（平安、雅戈尔）两页会差 0.0x 个点，是正常的。
+  </div>
+
+  <div class="kpis">${KPI.map(x=>`<div class="kpi"><div class="k">${x[0]}</div>
+    <div class="v">${x[1]}<small>${x[2]}</small></div><div class="d">${x[3]}</div></div>`).join('')}</div>
+
+  <div class="panel">
+    <div class="ph">
+      <div class="pt">四象限：便宜的在跌，涨的不便宜</div>
+      <div class="ps">横＝年内涨跌幅　纵＝股息率　气泡大小＝总市值　虚线＝年内 0% 与中位股息率 ${fmt(med,2)}%</div>
+    </div>
+    <div class="legend">
+      ${GRP.map(([g,c])=>`<span><i style="background:${c}"></i>${g} ${cnt(g)} 只</span>`).join('')}
+      <span class="mut">右下＝高股息且在跌（这一页的主战场）　左上＝在涨且股息率被摊薄</span>
+    </div>
+    <div class="chartbox" style="height:390px"><canvas id="cWatch"></canvas></div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">
+      <div class="pt">十只并排（点表头排序）</div>
+      <div class="ps">默认按年内涨跌幅升序　·　<b>PE/PB 是全池横向比较用的，不是各自的合理估值</b></div>
+    </div>
+    <div class="tblwrap" style="max-height:none">
+      <table><thead id="wThead">${theadHTML()}</thead><tbody id="wTbody">${tbodyHTML()}</tbody></table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph">
+      <div class="pt">一只一张卡：它在争什么</div>
+      <div class="ps">顺序＝进池来源，不是好坏排序</div>
+    </div>
+    ${cards}
+  </div>
+
+  <div class="panel">
+    <div class="ph"><div class="pt">口径与边界（这段别跳过）</div></div>
+    <p style="font-size:12.5px;line-height:1.9;color:var(--tx2)">
+    <b>① 行情与估值全部来自数据源快照</b>：现价、当日涨跌、年初至今涨跌幅、PE(TTM)、PB、总市值、股息率，
+    每个交易日由 <code>fetch_watchlist.py</code> 抓一次（腾讯行情，单次请求批量取 10 只）。
+    <b>年初至今涨跌幅用数据源自带的字段，不是拿复权价自己算的</b> —— 自己算会和券商软件对不上，
+    因为除权处理方式不同。<br><br>
+
+    <b>② 这一页的股息率只有一个用途：看它在「高息 / 低息」这条轴上站哪。</b>
+    它<b>不能</b>拿去比买卖线，因为口径不同：这里的「股息率」是数据源按最近一年派息给的，
+    而「股息率监控」页是自算年化分红 ÷ 不复权价、按报告期配对。同一只雅戈尔，
+    前者 5.18%、后者 4.33%，两个数都对，说的是两件事（前者含季度派息全年计满，后者按中期+年度两笔配对）。<br><br>
+
+    <b>③ 为什么不写目标价和仓位。</b>本站的配置方案已经把主动权益压到 6%、个股是「可选」。
+    观察池的职责是「别把它忘了」+「记得该看什么」，而不是「什么时候买、买多少」。
+    一旦这里出现买点，它就从观察池变成了第二套交易信号，会和股息率页那套买卖线打架。<br><br>
+
+    <b>④ 移出记录：新华保险 601336（2026-12-01 由 OO 决定移出）。</b>
+    理由不是规模（它在可买公司里总资产第 5、总市值第 5），是<b>股息质量</b>：
+    股息率 5.09% 是当时全池最高、PE 6.51× 全池最低、年内 −20.7% 跌幅第二——
+    <b>它被移出，恰恰因为它是这张表上最像买点的那一个。</b>
+    5.09% 是回头看的分红（DPS 2.73 元对应 2025 年 362.84 亿净利），
+    2026 前三季净利 −32.2%、Q3 单季转亏 5.11 亿，按 25% 分红率的前瞻股息率只有 3.6% 左右。
+    <span class="warn">这条留在这里是为了挡住下一回：任何一次按「高股息 + 打折」重排，它都会自动跳回前列。</span>
+    </p>
+  </div>`;
+
+  // 表头排序
+  const th=document.getElementById('wThead'), tb=document.getElementById('wTbody');
+  if(th&&tb){
+    const repaint=()=>{
+      th.innerHTML=theadHTML();
+      tb.innerHTML=tbodyHTML();
+      th.querySelectorAll('th.srt').forEach(h=>{
+        h.onclick=()=>{
+          const k=h.dataset.k;
+          if(k===sk) sd=-sd; else { sk=k; sd=(k==='name'||k==='grp'||k==='code')?1:-1; }
+          repaint();
+        };
+      });
+    };
+    repaint();
+  }
+
+  // 散点图：只在页签可见时初始化（隐藏时容器宽 0，Chart.js 会按 0 算比例尺）
+  window.__initWatchCharts=function(){
+    const cv=document.getElementById('cWatch');
+    if(!cv||cv.dataset.done||typeof Chart==='undefined') return;
+    cv.dataset.done='1';
+    const maxMc=Math.max(...R.map(r=>r.mc||1));
+    const ds=GRP.map(([g,c])=>({
+      label:g, color:c,
+      data:R.filter(r=>r.grp===g).map(r=>({
+        x:r.ytd, y:r.dy, r:6+15*Math.sqrt((r.mc||1)/maxMc),
+        code:r.code, name:r.name, price:r.price, chg:r.chg,
+        pe:r.pe, pb:r.pb, mc:r.mc, dy:r.dy
+      }))
+    })).filter(d=>d.data.length);
+
+    new Chart(cv,{
+      type:'bubble',
+      data:{datasets:ds.map(d=>({
+        label:d.label, data:d.data,
+        backgroundColor:d.color+'30', borderColor:d.color, borderWidth:1.6,
+        hoverBackgroundColor:d.color+'66'
+      }))},
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        layout:{padding:{top:10,right:10,bottom:4,left:2}},
+        plugins:{
+          // 关掉内置图例：上面那条 HTML 图例已经画了分组和象限说明，
+          // 两个图例并排会让读的人以为「上面 3 个 + 中间 3 个」是六组。
+          legend:{display:false},
+          tooltip:{callbacks:{label:c=>{
+            const p=c.raw;
+            return `${p.name}（${p.code}） ${fmt(p.price,2)} 元`
+              + `　年内 ${sgn(p.ytd,2)}%　PE ${fmt(p.pe,2)}　PB ${fmt(p.pb,2)}`
+              + `　市值 ${fmt(p.mc,0)} 亿　股息 ${fmt(p.dy,2)}%`;
+          }}}
+        },
+        scales:{
+          x:{title:{display:true,text:'年内涨跌幅（%）',font:{size:11},color:'#78716C'},
+             grid:{color:'#F5F5F4'},ticks:{font:{size:10},color:'#A8A29E'}},
+          y:{title:{display:true,text:'股息率（%）',font:{size:11},color:'#78716C'},
+             grid:{color:'#F5F5F4'},ticks:{font:{size:10},color:'#A8A29E'}}
+        }
+      },
+      plugins:[{
+        // 参考线 + 气泡标签。站点没装 chartjs-plugin-datalabels（vendor 里确认过），
+        // 所以标签自己画：10 个点、位置固定，不需要通用布局算法。
+        id:'watchDeco',
+        afterDatasetsDraw(chart){
+          const {ctx,chartArea:a,scales:{x,y}}=chart;
+          ctx.save();
+          ctx.setLineDash([4,4]); ctx.lineWidth=1; ctx.strokeStyle='#D6D3D1';
+          if(x.min<0&&x.max>0){
+            const px=x.getPixelForValue(0);
+            ctx.beginPath(); ctx.moveTo(px,a.top); ctx.lineTo(px,a.bottom); ctx.stroke();
+          }
+          if(med!=null&&y.min<med&&y.max>med){
+            const py=y.getPixelForValue(med);
+            ctx.beginPath(); ctx.moveTo(a.left,py); ctx.lineTo(a.right,py); ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.save();
+          // 窄屏字号降 1px：390px 手机里画布只有 370 宽，10 个标签按 10px 排会撞。
+          const fs = chart.chartArea && chart.chartArea.width < 440 ? 9 : 10;
+          ctx.font=`600 ${fs}px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif`;
+          ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#57534E';
+          chart.data.datasets.forEach((d,di)=>{
+            chart.getDatasetMeta(di).data.forEach((el,i)=>{
+              const p=d.data[i], off=LBL[p.code]||[0,-7];
+              // 半径由本页自己算（6+15*sqrt(市值占比)），直接拿数据里的 r，
+              // 不用去翻 element 的动画中间值 —— 那个在入场动画里读到的不是终值。
+              const rr=p.r||8;
+              const ty = off[1]<0 ? el.y+off[1]-rr-1 : el.y+off[1]+rr+1;
+              ctx.fillText(SHORT[p.code]||p.name, el.x+off[0], ty);
+            });
+          });
+          ctx.restore();
+        }
+      }]
+    });
+  };
+})();
+
+/* ══════════════════════════════════════════════════════════════════
+   全池 35（第 10 个页签，2026-12-01 新增）
+   35 只 = 自选 9 + 大摩名单 26，按行业摆开 + 点行展开。
+
+   ⚠ 为什么不复用上面「观察池」那套渲染：
+     那一页是 10 只 + 气泡图 + 卡片，图和卡都是按「10 个点」写死的布局；
+     缩到 35 只两个都会糊。两页要回答的问题也不同——
+       观察池：这一只在争什么
+       全池 35：按行业摆开，哪格是空的、哪格塞了 5 家
+     硬塞进一套渲染，等于让两个问题共用一个答案。
+
+   ⚠ 大摩 26 只**不写公司研究**。它们进池靠的是名单条件（沪深300 + 大摩超配 +
+     息率 > 2.2%），不是研究。给它们逐只编故事，就把套利适配清单伪装成了选股结论。
+   ══════════════════════════════════════════════════════════════════ */
+(function(){
+  const body=document.getElementById('poolBody');
+  if(!body||typeof P==='undefined'||!P||!P.rows||!P.rows.length) return;
+  const R=P.rows;
+
+  /* 行业 → 该行业里真正决定分红能力的那一个变量。
+     做大摩 26 只的第二观察点时用它：同一个行业只盯同一个变量，不逐家编故事。 */
+  const IND_K={
+    '银行':'净息差与不良率（银行只有这两个变量真正决定分红能力）',
+    '保险':'净投资收益覆盖率与 NBV',
+    '证券':'日均股基成交额与两融余额（分红随利润走，利润随市场走）',
+    '汽车零部件':'下游整车产量与客户结构（量跌价升能不能持续）',
+    '汽车整车':'合资品牌止血速度与自主新能源放量',
+    '电力设备':'产能利用率与价格战（息率是扩产间隙给的）',
+    '通信运营':'主营收入增速与分红率上限（顶格＝在用分红撑股价）',
+    '公用事业':'电价机制与在建项目资本开支（分红和扩产抢同一笔钱）',
+    '纺织服装':'投资收益的兑现节奏与短期借款',
+    '钢铁':'钢价与铁矿价的价差（两头都不由它定价）',
+    '有色金属':'金属价格中枢与成本曲线位置',
+    '医药':'集采／医保谈判与产品结构',
+    '机械':'重卡销量与出口的拐点（周期股只看量）',
+    '食品饮料':'终端动销与渠道库存（提价空间还在不在）',
+    '基础化工':'产品价与原料价的价差，以及新增产能投放',
+    '石油石化':'油价中枢与炼化价差',
+    '煤炭':'动力煤价格与产量核增',
+    '交通运输':'运价／客流与资本开支',
+    '医疗器械':'院内采购恢复与海外收入占比'
+  };
+  const MS_K1='股息率是否仍 > 2.2%（跌破就不再适配「借 2% 的钱买它」）';
+  const MS_K3='大摩评级是否仍超配／是否仍在沪深300（最硬的一条：一变就失去名单资格）';
+
+  const INDS=[];
+  R.forEach(d=>{if(!INDS.includes(d.ind)) INDS.push(d.ind)});
+  const nInd=i=>R.filter(d=>d.ind===i).length;
+  INDS.sort((a,b)=>nInd(b)-nInd(a)||a.localeCompare(b,'zh'));
+
+  let curG='all', curI='全部', sortK='n', sortDir=1, openC=null, byInd=false;
+
+  const cl=v=>v==null?'':(v>0?'up':(v<0?'down':''));
+  const pct=v=>v==null?'—':(v>0?'+':'')+Number(v).toFixed(2)+'%';
+  const med=a=>{
+    if(!a.length) return null;
+    const b=a.slice().sort((x,y)=>x-y), m=b.length>>1;
+    return b.length%2?b[m]:(b[m-1]+b[m])/2;
+  };
+  const mc0=v=>v==null?'—':Number(v).toFixed(0);
+
+  function grpRows(){
+    return R.filter(d=>curG==='all'?true:(curG==='self'?d.g!=='ms':d.g===curG));
+  }
+  function sorter(a,b){
+    const x=a[sortK], y=b[sortK];
+    if(x==null&&y==null) return 0;
+    if(x==null) return 1;            // 缺数据的永远沉底，不占前几位
+    if(y==null) return -1;
+    if(typeof x==='string') return x.localeCompare(y,'zh')*sortDir;
+    return (x-y)*sortDir;
+  }
+
+  function rowHTML(d){
+    return `<tr class="prow${openC===d.c?' open':''}" data-c="${d.c}">
+      <td><span class="car">▶</span><span class="nm">${d.n}</span><span class="cd">${d.c}</span></td>
+      <td style="font-size:11.5px;color:var(--tx3)">${d.ind}</td>
+      <td><span class="tag ${d.cls}">${d.st}</span></td>
+      <td class="num">${fmt(d.p,2)}</td>
+      <td class="num ${cl(d.ytd)}">${pct(d.ytd)}</td>
+      <td class="num">${fmt(d.pe,2)}</td>
+      <td class="num">${fmt(d.pb,2)}</td>
+      <td class="num" style="font-weight:600">${fmt(d.dy,2)}%</td>
+      <td class="num">${mc0(d.mc)}</td>
+      <td style="font-size:11.5px;color:var(--tx3)">${d.chk}</td>
+    </tr>`;
+  }
+
+  function detail(d){
+    const isMs=d.g==='ms';
+    const why=isMs?d.note:d.why;
+    const ks=isMs?[MS_K1, IND_K[d.ind]||'该行业里决定分红能力的那一个变量', MS_K3]:d.k;
+    let m=`<div class="pmeta">
+      <span>价格<b>${fmt(d.p,2)}</b></span>
+      <span>年内<b class="${cl(d.ytd)}">${pct(d.ytd)}</b></span>
+      <span>PE<b>${fmt(d.pe,2)}</b></span>
+      <span>PB<b>${fmt(d.pb,2)}</b></span>
+      <span>股息率<b>${fmt(d.dy,2)}%</b></span>
+      <span>市值<b>${mc0(d.mc)}</b>亿</span>
+      <span>下次核<b>${d.chk}</b></span></div>`;
+
+    m+=`<div class="pwhy"><strong>${isMs?'名单角色：':'在争什么：'}</strong>${why}</div>`;
+
+    // 大摩那 26 只多一行口径对照：原表是【预测口径】、当前是【TTM】，
+    // 差值 ≥1pp 的必须让看的人当场知道「档位归属要按 TTM 重看」。
+    if(isMs&&d.msv!=null&&d.dy!=null){
+      const df=d.dy-d.msv;
+      m+=`<div class="pcal">口径：大摩原表 <b>${d.msv.toFixed(1)}%</b>
+        （${d.band} 档，预测口径，截至 2026-10-30）　vs　当前 TTM <b>${fmt(d.dy,2)}%</b>　
+        差 ${df>0?'+':''}${df.toFixed(2)}pp${Math.abs(df)>=1
+          ? '<b style="color:#991B1B">　差得大：档位归属要按 TTM 重看</b>':''}</div>`;
+    }
+
+    m+=`<div class="pkt">${isMs?'三条名单条件（按月扫，不做公司研究）':'三个观察点（每季报更新一次）'}</div>
+      <div class="pks">
+        <div><b>①</b>${ks[0]}</div><div><b>②</b>${ks[1]}</div><div><b>③</b>${ks[2]}</div>
+      </div>
+      <div class="pfoot">${isMs
+        ?'它进池靠的是名单条件，不是公司研究；所以出池也只按条件出——息率跌破 2.2%、评级下调、调出沪深300，任一条成立就移出。'
+        :'这三条不是「看什么新闻」，是「下季报里翻哪三个数」。三个都在改善才叫逻辑成立，只有一个改善叫运气。'}</div>`;
+
+    return `<tr class="pdtl"><td colspan="10"><div class="pbox">
+      <div class="phead"><span class="pname">${d.n}</span>
+        <span class="cd">${d.c}</span>
+        <span class="tag ${d.cls}">${d.st}</span>
+        <span class="cd">${d.ind}</span></div>
+      ${m}</div></td></tr>`;
+  }
+
+  function render(){
+    let rows=grpRows();
+    if(curI!=='全部') rows=rows.filter(d=>d.ind===curI);
+    rows.sort(sorter);
+    let html='';
+    if(byInd){
+      const gs={};
+      rows.forEach(d=>{(gs[d.ind]=gs[d.ind]||[]).push(d)});
+      INDS.filter(i=>gs[i]).forEach(i=>{
+        const g=gs[i];
+        const md=med(g.map(d=>d.dy).filter(v=>v!=null));
+        const my=med(g.map(d=>d.ytd).filter(v=>v!=null));
+        html+=`<tr class="pgh"><td colspan="10">${i}<span>${g.length} 只　股息率中位
+          ${md==null?'—':md.toFixed(2)+'%'}　年内中位 ${my==null?'—':my.toFixed(1)+'%'}</span></td></tr>`;
+        html+=g.map(rowHTML).join('');
+      });
+    } else {
+      html=rows.map(rowHTML).join('');
+    }
+    body.innerHTML=html||'<tr><td colspan="10" style="padding:22px 0;color:var(--tx3)">这个组合下没有标的。</td></tr>';
+    // 重渲染后把展开块补回去：不补的话点一次排序展开就没了，
+    // 而看的人会以为「这点一下就打不开了」。
+    if(openC){
+      const tr=body.querySelector(`tr.prow[data-c="${openC}"]`);
+      const d=R.find(x=>x.c===openC);
+      if(tr&&d){tr.classList.add('open'); tr.insertAdjacentHTML('afterend',detail(d));}
+    }
+  }
+
+  /* 行业筛选条：只数跟着上面那组筛走，避免「点自选却看见大摩的行业」 */
+  function chips(){
+    const bar=document.getElementById('poolIndBar');
+    if(!bar) return;
+    const base=grpRows();
+    const counts={};
+    base.forEach(d=>{counts[d.ind]=(counts[d.ind]||0)+1});
+    let html='<span class="lbl">行业</span>'
+      +`<button class="pfbtn${curI==='全部'?' on':''}" data-i="全部">全部<i>${base.length}</i></button>`;
+    INDS.filter(i=>counts[i]).forEach(i=>{
+      html+=`<button class="pfbtn${curI===i?' on':''}" data-i="${i}">${i}<i>${counts[i]}</i></button>`;
+    });
+    bar.innerHTML=html;
+  }
+
+  // 组筛选（全部 / 自选 / 大摩）
+  const gbar=document.getElementById('poolGrpBar');
+  if(gbar) gbar.addEventListener('click',e=>{
+    const t=e.target.closest('#poolGrpToggle');
+    if(t){ byInd=!byInd; t.classList.toggle('on',byInd);
+      t.textContent=byInd?'按股息率排序':'按行业分组'; render(); return; }
+    const b=e.target.closest('.pfbtn[data-g]');
+    if(!b) return;
+    curG=b.dataset.g;
+    gbar.querySelectorAll('.pfbtn[data-g]').forEach(x=>x.classList.toggle('on',x===b));
+    curI='全部'; openC=null; chips(); render();
+  });
+
+  const ibar=document.getElementById('poolIndBar');
+  if(ibar) ibar.addEventListener('click',e=>{
+    const b=e.target.closest('.pfbtn[data-i]');
+    if(!b) return;
+    curI=b.dataset.i; openC=null; chips(); render();
+  });
+
+  // 点行展开 / 收起。同时只开一只：35 只全展开等于把一页变成一本书。
+  body.addEventListener('click',e=>{
+    const tr=e.target.closest('tr.prow');
+    if(!tr) return;
+    const c=tr.dataset.c;
+    openC=(openC===c)?null:c;
+    render();
+  });
+
+  // 表头排序：点一次降序、再点一次升序、第三下回到按名称。
+  // 为什么第三下要回名称：35 行排过一次之后，看的人容易忘了原始顺序，
+  // 留一个「回到原样」的出口，比让他反复点两次便宜。
+  document.querySelectorAll('#pane-pool th.srt').forEach(th=>{
+    th.addEventListener('click',()=>{
+      const k=th.dataset.k;
+      if(sortK!==k){sortK=k; sortDir=-1;}
+      else if(sortDir===-1){sortDir=1;}
+      else {sortK='n'; sortDir=1;}
+      document.querySelectorAll('#pane-pool th.srt').forEach(x=>{
+        x.classList.toggle('on',x.dataset.k===sortK);
+      });
+      render();
+    });
+  });
+
+  // 组按钮上的只数：从数据算，不写死 —— 写死的话删一只就永远对不上了。
+  const selfN=R.filter(d=>d.g!=='ms').length;
+  const setTxt=(id,v)=>{const el=document.getElementById(id); if(el) el.textContent=v};
+  setTxt('pgAll',R.length); setTxt('pgSelf',selfN); setTxt('pgMs',R.length-selfN);
+
+  chips(); render();
+})();
+
 // ---------- tab ----------
 function showPane(name){
   const b=[...document.querySelectorAll('nav button')].find(x=>x.dataset.pane===name);
@@ -4275,6 +4961,8 @@ function showPane(name){
   // 因为它的图不依赖「共识层」的数据，没必要跟 __initCvCharts 绑在一起。
   if(name==='bond' && typeof window.__initBondCharts==='function') window.__initBondCharts();
   if(name==='overlay' && typeof window.__initOverlayCharts==='function') window.__initOverlayCharts();
+  // 观察池同理：气泡图在隐藏容器里建会挤成一团。单独一个钩子，理由同上。
+  if(name==='watch' && typeof window.__initWatchCharts==='function') window.__initWatchCharts();
   Object.values(charts).forEach(c=>c.resize&&c.resize());
 }
 document.querySelectorAll('nav button').forEach(b=>{

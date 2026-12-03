@@ -168,6 +168,22 @@ def main():
     if not run('fetch_dividend.py', optional=True):
         fails.append('fetch_dividend.py（股息率未更新）')
 
+    # 观察池 10 只的行情快照（第 9 个页签）。
+    # ⚠ 为什么不并进 fetch_dividend：两张清单口径不同、交集只有 2 只，
+    #   见 fetch_watchlist.py 顶部说明。这里只加 1 次请求（腾讯 qt 批量），
+    #   不动东财那 52 次的配额。
+    # ⚠ optional=True：它挂了只是观察池用旧价，不该拖垮整条链。
+    if not run('fetch_watchlist.py', optional=True):
+        fails.append('fetch_watchlist.py（观察池行情未更新）')
+
+    # 全池 35 只的行情（第 10 个页签）。和上面那 10 只是【两页并存】，
+    # 不是替代 —— OO 2026-12-01 的原话是「不要同步，新增一个页签」。
+    # 成本：腾讯 qt 一次批量请求，35 个代码拼一个 URL（~320 字符），
+    # 不碰东财配额。挂在 fetch_watchlist 后面而不是并进它：两张清单
+    # 各自一份 meta，合并脚本会让「改哪份」变成一个问题。
+    if not run('fetch_pool.py', optional=True):
+        fails.append('fetch_pool.py（全池 35 行情未更新）')
+
     # 前复权收盘价 —— 页面画价格曲线用的就是它。
     # ⚠ 2026-11-12 才发现它【完全不在这条链上】：只有一次性回补脚本
     #   fetch_history.py 会写它，而那个脚本的判据是「起点够早就跳过」，
