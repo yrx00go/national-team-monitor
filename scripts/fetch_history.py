@@ -6,8 +6,17 @@
 起始日由 START 控制（当前 2020-01-02，覆盖 2020 年至今）。
 上交所 ETF 份额公示逐日可查，实测能回溯到 2017 年甚至更早（本次回补已验证：
 2020-01-02 返回 169 只，7 只标的命中 6 只 —— 科创50 尚未上市）。
-价格走东方财富，可达上市首日；腾讯接口硬上限 640 根，已弃用。
+价格走东方财富，可达上市首日；腾讯做备用源（单次上限 640 根，用【翻页】补足全量）。
       注：价格用前复权，ETF 分红会导致价格断层，qfq 已做平滑，与份额曲线叠加才可比
+
+⚠⚠ 2026-12-08：前复权价加上腾讯备用源。这是当天早上「0/27 · 沿用旧价」的修复。
+   同一天、同一个东财、同一个 CI：
+       price_bfq（不复权）27/27 全成，备注「27 只走腾讯备用源（东财拒绝）」
+       price_qfq（前复权）0/27 全挂
+   差别只有一个：**不复权那条有备用源，前复权这条没有。**
+   回看 11-30 以来 8 次运行，qfq 有 4 次是 3~19/27 的残缺，bfq 8 次全 27/27。
+   ⇒ 东财对 runner 出口 IP 基本是拒绝的，「有兜底的那条活下来了」。
+      不是「今天东财更差」，是**没有兜底的那条永远在赌**。
 
 ⚠ 各标的上市时间不同，直接统一 START 会造成「组合成员数量变化」的假台阶：
      510050/510300/510500/512100/510880/515080  2020-01-02 即有
@@ -29,6 +38,11 @@ DATA = os.path.join(BASE, 'data')
 os.makedirs(DATA, exist_ok=True)
 
 START = date(2020, 1, 2)
+
+# 增量窗口：覆盖约 26 个交易日，足够容错节假日。
+# ⚠ 2026-12-08 从 main() 提到模块级：overlap_check / fetch_tx_full 都要用同一个数，
+#   而原先它写在函数里，模块级的函数拿不到 —— 两个「40」早晚有一天不一致。
+NEAR_DAYS = 40
 
 # ⚠ 2026-11-17：名单统一到 _universe.py（原来这里手写 10 只，与 4 个脚本各一份）
 #                →  (指数, 代码, 简称, 交易所)
@@ -136,6 +150,183 @@ def fetch_price(code, market, fqt='qfq', beg='20190101'):
     return out
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# 备用源：腾讯 fqkline（只在东财失败时兜底，不替换主力）
+# ══════════════════════════════════════════════════════════════════════════
+#
+# ⚠ 为什么不直接换成腾讯：单次硬上限 640 根（实测请求 640/641/1000 都只回 641、
+#   且返回的是窗口内【最后】640 根），1900 根要翻 3 页。日常增量只需要近 40 天，
+#   一页够；但全量回补/除权重算就必须翻页，翻页成功率和一致性都不如东财一次给全。
+#   所以分工是：东财 = 主力（能全量、能回补）；腾讯 = 兜底（近端增量 + 必要时翻页全量）。
+#
+# ⚠⚠ 口径：老注释写「前复权两个源会差一个分红额，所以 qfq 不能混源」——**错的，已改**。
+#   2026-12-08 实测 27 只、每只近 60 个交易日逐日比对（含 159545 / 510880 这两只
+#   真分过红的）：
+#       27/27 全部「最大差 0.000000」
+#   全序列再抽查两只（510300 1923 根 / 159545 643 根，用翻页拼出来的）：
+#       最大差 0.001 —— 来源是腾讯只给 3 位小数，东财给到更多位，是【取整差】不是【口径差】。
+#   这就是 TX_TOL = 0.002 的来历：上界 0.0005 的 4 倍，既容得下取整，
+#   又挡得住真正的除权重算（一次分红至少是 0.01 量级）。
+#
+# ⚠ 但兜底也不能闭眼接：**前复权会因分红整体重算**，所以腾讯给的近端尾巴必须
+#   和旧序列在重叠区对得上才允许接。对不上（=分红）就转全量重抓，而不是硬拼。
+#   这条检查本来就有（重叠校验），这里只是让它对「混源」也生效。
+TX_URL = ('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?'
+          'param={sym},day,{beg},{end},{n},qfq')
+TX_MAX_BARS = 640          # 实测硬上限 641，取 640 留一格余量
+TX_TOL = 0.002             # 腾讯 3 位小数、东财更多位 → 取整差上界 0.0005，留 4 倍
+TX_MAX_PAGES = 6           # 6×640 = 3840 根，够覆盖 2020 年至今（最长 510300 的 1923 根）
+
+
+def _ymd(s):
+    """日期统一成腾讯要的 2026-12-08 形式。
+
+    东财要 20261208，腾讯要 2026-12-08 —— 同一个 beg 变量两边格式不同，
+    传错不会报错，只会得到一段「起点不对」的空数据，极难发现。所以统一在这里转。
+    """
+    if not s:
+        return ''
+    if not isinstance(s, str):
+        return s.isoformat()
+    t = s.replace('-', '')
+    return f'{t[0:4]}-{t[4:6]}-{t[6:8]}' if len(t) >= 8 else s
+
+
+def parse_tx(js, sym):
+    """腾讯 fqkline → [(date, close), ...]。
+
+    ⚠⚠ 行格式是 [日期, 开, 收, 高, 低, 量]，收盘在 **row[2]**；
+       东财是字符串 "日期,收盘,量"，收盘在 split(',')[1]。列位置不同，
+       照抄东财的 p[1] 会拿到开盘价 —— 不会报错、开收通常只差千分之几，
+       但价格曲线会整体偏差一点点。所以解析单独成函数、单独被测。
+    ⚠ key 有两个：qfq 请求回 qfqday，bfq 请求回 day（腾讯两套命名）。
+    """
+    node = (js.get('data') or {}).get(sym) or {}
+    k = node.get('qfqday') or node.get('day') or []
+    out = []
+    for row in k:
+        if len(row) < 3:
+            continue
+        if not _td.accept_day(row[0]):
+            continue
+        out.append((row[0], float(row[2])))
+    return out
+
+
+def fetch_tx(code, market, beg=None, end=None, n=TX_MAX_BARS):
+    """从腾讯拉一段前复权日线。返回 [(date, close), ...]。
+
+    ⚠ 只试 2 次。兜底源的定位是「快速失败、立刻交回」，不是「在原源上耗时间」：
+       东财已经失败过一次了，再在腾讯上耗 5 次重试，只是把整轮拖长。
+    """
+    sym = ('sh' if market == 'SSE' else 'sz') + code
+    url = TX_URL.format(sym=sym, beg=_ymd(beg), end=_ymd(end), n=n)
+    last = None
+    for i in range(2):
+        _net.throttle(url)
+        try:
+            raw = urllib.request.urlopen(
+                urllib.request.Request(url, headers={**UA, 'Referer': 'https://gu.qq.com/'}),
+                timeout=25).read()
+            _net.mark(url)
+            return parse_tx(json.loads(raw.decode('utf-8', 'ignore')), sym)
+        except Exception as e:
+            last = e
+            if i == 0:
+                time.sleep(1.0)
+    raise last
+
+
+def fetch_tx_full(code, market, start=None, end=None):
+    """腾讯翻页拼全量。返回 [(date, close), ...]。
+
+    ⚠ 翻页方向必须是【从近往远】，不能反过来。
+      实测 param=...,2020-01-01,2022-12-31,640,qfq 返回的是窗口内【最后】640 根
+      （起点 2020-05-19，不是 2020-01-01）。也就是说「给区间 + 640」拿到的是区间尾部，
+      想拿更早的必须把 end 往前推 —— 而不是把 start 往后推。
+      按 start 往后推的话，第一次就会拿到 2022 年的尾巴，永远回不到 2020。
+
+    ⚠ 前复权值会随分红整体重算，所以翻页必须在【同一次运行内】、
+      各页之间只隔几秒完成 —— 隔天拼出来的序列可能一页一个复权因子，
+      接缝处会出现一个假的跳空。这也是它只做兜底、不做主力的原因之一。
+    """
+    s = _ymd(start) if start else _ymd(START)
+    e = _ymd(end) if end else _ymd(_td.bj_today())
+    out, pages = [], 0
+    while pages < TX_MAX_PAGES:
+        pages += 1
+        part = fetch_tx(code, market, beg=s, end=e)
+        if not part:
+            break
+        out = part + out
+        if part[0][0] <= s:
+            break
+        e = (date.fromisoformat(part[0][0]) - timedelta(days=1)).isoformat()
+        time.sleep(1.2)
+    if not out:
+        return []
+    dedup = {d: c for d, c in out}          # 翻页边界可能重叠一天
+    return [[d, dedup[d]] for d in sorted(dedup)]
+
+
+def overlap_check(pairs, have, src, near=NEAR_DAYS):
+    """重叠校验：返回 (overlap, diff)。
+
+    ⚠ 容差按来源分（来历见上面 TX_TOL）：
+      东财 vs 东财 → 1e-6：同一个接口、同一次复权算法，同一天必须【完全相等】。
+                     这是「有没有除权」最灵敏的判据，放松一点就漏分红。
+      腾讯 vs 东财 → TX_TOL：腾讯只给 3 位小数，全序列实测最大差 0.001（纯取整）。
+    ⚠ 抽成函数是为了能离线测 —— 容差写死在循环里就只能靠跑真接口验，
+      而真接口一天只让试几次。
+    """
+    old = {d: c for d, c in have[-near:]}
+    overlap = [(d, c, old[d]) for d, c in pairs if d in old]
+    tol = 1e-6 if src == '东财' else TX_TOL
+    diff = [x for x in overlap if abs(x[1] - x[2]) > tol]
+    return overlap, diff
+
+
+def _grab(code, mk, beg, full=False, em_first=True,
+          em_fn=None, tx_tail_fn=None, tx_full_fn=None):
+    """抓一只标的的前复权收盘价：东财优先，失败走腾讯。
+
+    返回 (pairs, src, err, em_err)：
+        pairs  = [(date, close), ...] 或 None
+        src    = '东财' / '腾讯' / None
+        err    = 两个源都失败时的原因
+        em_err = 东财这次失败的原因（成功了就是 None）—— 用来数「连续几只挂」，
+                 连续 3 只挂就说明不是个别问题，后面的直接走腾讯，别把 27×15 秒
+                 的退避睡在一条已经断掉的路上。
+
+    ⚠ 抽成函数、把三个源做成可注入参数，理由和 fetch_price_bfq.acquire 一样：
+      兜底分支的触发条件是「东财失败」。东财一通，这段代码就永远不执行 ——
+      一段从未被跑过的错误处理，和没有错误处理是一回事，只是更让人安心。
+    """
+    em_fn = em_fn or fetch_price
+    tx_tail_fn = tx_tail_fn or fetch_tx
+    tx_full_fn = tx_full_fn or fetch_tx_full
+
+    em_err = None
+    if em_first:
+        try:
+            p = em_fn(code, mk) if full else em_fn(code, mk, beg=beg)
+            if not p:
+                raise RuntimeError('空返回')
+            return p, '东财', None, None
+        except Exception as e:
+            em_err = f'{type(e).__name__}: {e}'
+
+    try:
+        p = tx_full_fn(code, mk) if full else tx_tail_fn(code, mk, beg=beg)
+        if not p:
+            raise RuntimeError('空返回')
+        return p, '腾讯', None, em_err
+    except Exception as e2:
+        if em_err:
+            return None, None, f'东财 {em_err} / 腾讯 {type(e2).__name__}: {e2}', em_err
+        return None, None, f'腾讯 {type(e2).__name__}: {e2}（东财本轮已放弃）', em_err
+
+
 def main():
     start = START
     end = _td.bj_today()
@@ -213,7 +404,6 @@ def _fetch_prices(start, end):
     # 不需要猜哪天分红，让数据自己说。
     refresh = '--refresh-prices' in sys.argv
 
-    NEAR_DAYS = 40      # 增量窗口：覆盖约 26 个交易日，足够容错节假日
     print('\n价格：' + ('（强制全量刷新）' if refresh else '（增量 + 重叠校验）'))
     ok_codes, bad_codes, full_codes = [], [], []   # 本次抓到的 / 失败的 / 被迫全量的
 
@@ -227,9 +417,18 @@ def _fetch_prices(start, end):
     except Exception:
         _LISTING = {}
 
-    def _tail_start(seq):
-        """旧序列里，从那一天起的尾巴（用来做重叠比对）。"""
-        return {d: c for d, c in seq[-NEAR_DAYS:]}
+    # ── 备用源状态（2026-12-08 新增）────────────────────────────────────
+    #
+    # ⚠ em_streak：东财连续失败几只。到 EM_GIVE_UP 就【这只之后的全部改走腾讯】。
+    #   为什么要有它：东财拒绝 runner 时是「一拒到底」（27 只 × 5 重试 ×
+    #   1/2/4/8 秒退避 ≈ 每只 15 秒 → 全轮 6~7 分钟全在睡一条已经断掉的路）。
+    #   而实测这种时候腾讯是通的（bfq 那天就是 27/27 全走腾讯过来的）。
+    #   所以不是「再努力一下」，是「早点承认，换路」。
+    #   只按连续失败计数、不按单只判断：单只失败是真故障（该走兜底），
+    #   连续 3 只失败才是「这个出口的整体问题」。
+    em_streak, em_gave_up = 0, False
+    EM_GIVE_UP = 3
+    tx_codes, escalated = [], []
 
     for idx, code, name, mk in WATCH:
         need = start.isoformat()
@@ -252,90 +451,70 @@ def _fetch_prices(start, end):
         #     起点比已知上市日还晚 → 是真缺数据，才全量。
         _first = _LISTING.get(code)
         _is_late_listing = bool(_first) and have and have[0][0] <= _first
-        if not have or (have[0][0] > need and not _is_late_listing):
-            try:
-                p = fetch_price(code, mk)
-                prices[code] = [[d, c] for d, c in p]
-                ok_codes.append(code)
-                full_codes.append(code)
-                print(f'  {code} {name} 全量 {len(p)} 根  {p[0][0]} → {p[-1][0]}')
-            except Exception as e:
-                bad_codes.append(code)
-                print(f'  {code} 失败 {e}')
-            time.sleep(0.3)
-            continue
+        full = (not have or refresh
+                or (have[0][0] > need and not _is_late_listing))
+        beg = (_td.bj_today() - timedelta(days=NEAR_DAYS * 2)).strftime('%Y%m%d')
 
-        if refresh:
-            try:
-                p = fetch_price(code, mk)
-                prices[code] = [[d, c] for d, c in p]
-                ok_codes.append(code)
-                full_codes.append(code)
-                print(f'  {code} {name} 全量 {len(p)} 根  {p[0][0]} → {p[-1][0]}')
-            except Exception as e:
-                bad_codes.append(code)
-                print(f'  {code} 失败 {e}')
-            time.sleep(0.3)
-            continue
+        em_first = em_streak < EM_GIVE_UP
+        p, src, err, em_err = _grab(code, mk, beg, full=full, em_first=em_first)
+        if em_first:
+            em_streak = em_streak + 1 if em_err else 0
+            if em_streak >= EM_GIVE_UP and not em_gave_up:
+                em_gave_up = True
+                print(f'  ⚠ 东财已连续 {em_streak} 只失败 → 本轮剩余标的直接走腾讯备用源')
 
-        # 日常路径：先抓近端一小段
-        try:
-            tail = fetch_price(code, mk, beg=(_td.bj_today()
-                                  - timedelta(days=NEAR_DAYS * 2)).strftime('%Y%m%d'))
-        except Exception as e:
+        if err:
             bad_codes.append(code)
-            print(f'  {code} 近端失败 {e}（旧数据保留，不做任何写入）')
+            print(f'  {code} {name} 失败：{err}（旧数据保留，不做任何写入）')
             time.sleep(0.3)
             continue
 
-        if not tail:
-            bad_codes.append(code)
-            print(f'  {code} 近端返回空（疑似接口改版），旧数据保留')
+        if src == '腾讯':
+            tx_codes.append(code)
+
+        if full:
+            prices[code] = [[d, c] for d, c in p]
+            ok_codes.append(code)
+            full_codes.append(code)
+            print(f'  {code} {name} {"全量刷新" if refresh else "全量"} {len(p)} 根'
+                  f'  {p[0][0]} → {p[-1][0]}  [{src}]')
             time.sleep(0.3)
             continue
 
-        # 重叠校验：同一个日期，两边的前复权价应该完全相等
-        old_tail = _tail_start(have)
-        overlap = [(d, c, old_tail[d]) for d, c in tail if d in old_tail]
-        diff = [x for x in overlap if abs(x[1] - x[2]) > 1e-6]
+        # 日常路径：重叠校验（同一个日期，两边的前复权价应该相等）
+        overlap, diff = overlap_check(p, have, src)
 
-        if not overlap:
-            # 完全没重叠（停机太久）。这时也走全量，稳妥。
-            try:
-                p = fetch_price(code, mk)
-                prices[code] = [[d, c] for d, c in p]
+        if not overlap or diff:
+            # ★ 没重叠 / 重叠区对不上 = 停机太久或发生过除权，历史必须整段重算
+            why = ('无重叠（停机太久）' if not overlap else
+                   f'⚠ 重叠区 {len(diff)}/{len(overlap)} 天不一致'
+                   f'（示例 {diff[0][0]}: {diff[0][2]} → {diff[0][1]}）')
+            print(f'  {code} {name} {why} → 全量重抓')
+            # ⚠ 东财给的尾巴对不上 → 用东财全量重算（它才是主力，复权因子以它为准）；
+            #   腾讯给的尾巴对不上 → 用腾讯翻页全量重算（此刻东财还在拒）。
+            p2, src2, err2, _ = _grab(code, mk, beg, full=True, em_first=(src == '东财'))
+            if err2:
+                bad_codes.append(code)
+                print(f'  {code} 全量失败 {err2}（⚠ 旧序列可能已过期，未做任何写入）')
+            else:
+                prices[code] = [[d, c] for d, c in p2]
                 ok_codes.append(code)
                 full_codes.append(code)
-                print(f'  {code} {name} 无重叠 → 全量 {len(p)} 根')
-            except Exception as e:
-                bad_codes.append(code)
-                print(f'  {code} 失败 {e}')
-            time.sleep(0.3)
-            continue
-
-        if diff:
-            # ★ 重叠区对不上 = 发生过除权，历史必须整段重算
-            try:
-                p = fetch_price(code, mk)
-                prices[code] = [[d, c] for d, c in p]
-                ok_codes.append(code)
-                full_codes.append(code)
-                print(f'  {code} {name} ⚠ 重叠区 {len(diff)}/{len(overlap)} 天不一致'
-                      f'（示例 {diff[0][0]}: {diff[0][2]} → {diff[0][1]}）→ 全量重抓 {len(p)} 根')
-            except Exception as e:
-                bad_codes.append(code)
-                print(f'  {code} 除权后全量失败 {e}（⚠ 旧序列可能已过期）')
+                escalated.append(code)
+                if src2 == '腾讯' and code not in tx_codes:
+                    tx_codes.append(code)
+                print(f'  {code} {name} 全量 {len(p2)} 根  {p2[0][0]} → {p2[-1][0]}  [{src2}]')
             time.sleep(0.3)
             continue
 
         # 重叠区完全吻合 → 只把新日期接上去
         merged = [list(x) for x in have]
         have_last = merged[-1][0] if merged else ''
-        added = [[d, c] for d, c in tail if d > have_last]
+        added = [[d, c] for d, c in p if d > have_last]
         prices[code] = merged + added
         ok_codes.append(code)
         print(f'  {code} {name} 增量 +{len(added)} 天（重叠 {len(overlap)} 天吻合）'
-              f' → 末 {prices[code][-1][0]}')
+              f' → 末 {prices[code][-1][0]}  [{src}]')
         time.sleep(0.3)
 
     json.dump(prices, open(px_fp, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -384,8 +563,14 @@ def _fetch_prices(start, end):
     if not ok_codes:
         _fh.report('price_qfq', '价格（前复权，画曲线用）', 'fail',
                    last=_last, got=0, want=_want,
-                   note=f'本次 0/{_want} 只，沿用旧价，价格曲线不会前进')
+                   note=f'本次 0/{_want} 只，沿用旧价，价格曲线不会前进'
+                        f'（东财与腾讯备用源均失败）')
     else:
+        # ⚠ 混源必须上屏。口径已逐日验过（27 只 × 60 天，差 0.000000），
+        #   但读页面的人有权知道今天有哪几只不是主力源给的。
+        #   这和 bfq 那边「N 只走腾讯备用源（东财拒绝）」是同一句话，别改着改着两个说法。
+        if tx_codes:
+            _lead += f'；{len(tx_codes)} 只走腾讯备用源（东财拒绝）'
         _fh.report('price_qfq', '价格（前复权，画曲线用）',
                    'ok' if not bad_codes else 'partial',
                    last=_last, got=_got, want=_want,

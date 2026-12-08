@@ -214,15 +214,34 @@ def main():
     # 修法不是「把周日的数搬到今天」（那是插值/伪造日期），
     # 而是**按调查自己带的那一天补记录** —— 那个数字本来就属于那天。
     # 只在还没有该日期记录时补，不覆盖已有快照。
-    gold_filled = []
+    gold_filled, gold_merged = [], []
     if not backfill:
         survey_now = _load('gold_survey.json') or {}
         for r in survey_now.get('rows') or []:
             d = r.get('date')
-            if not d or d in rows:
-                continue                      # 已有这天的快照 → 不动
+            if not d:
+                continue
             gpt = gold_survey_point(survey_now, d)
             if not gpt:
+                continue
+            prev = rows.get(d)
+            if prev and prev.get('gold_survey'):
+                continue                      # 已有这天的黄金 → 不动
+            if prev:
+                # ⚠⚠⚠ 2026-12-08 补的第二个洞（原来是 `d in rows` 就跳过）：
+                #
+                #   11-28 是周六 —— 08:10 那次快照写了 A股 两层，
+                #   而 Kitco 的调查是当晚才发布的，所以那行 gold_survey 是 null。
+                #   等调查入库，下一个运行是 11-30（周一），此时「11-28 已经有行」，
+                #   旧判据直接跳过 → **这条调查永久进不了存档**。
+                #   表现和 11-23 修的那个洞一模一样：gold_survey.json 里有、
+                #   页面上没有，区别只是这次卡在「行已存在」而不是「那天没跑」。
+                #
+                #   修法：只补黄金这一格。A股 两层和原 at【一律不动】——
+                #   那天我们确实抓到了 A股，补黄金不该抹掉它、也不该改它的时间。
+                prev['gold_survey'] = gpt
+                prev['gold_note'] = '按调查发布日期后补（当天快照时调查尚未发布）'
+                gold_merged.append(d)
                 continue
             # 只补黄金这一层，A股两层留 None —— 那天我们确实没有 A股 快照，
             # 拿今天的 A股 数据填进去就是编造。
@@ -238,6 +257,10 @@ def main():
         if gold_filled:
             print(f'补录 {len(gold_filled)} 条黄金调查（按发布日期）：'
                   f'{", ".join(sorted(gold_filled))}')
+        if gold_merged:
+            print(f'回填 {len(gold_merged)} 天的黄金格（行已存在但当时调查未发布）：'
+                  f'{", ".join(sorted(gold_merged))}')
+        gold_filled += gold_merged
 
     has_any = any(pt.get(k) for k in ('gold_survey', 'a_inst', 'a_retail'))
     if not has_any and not backfill:

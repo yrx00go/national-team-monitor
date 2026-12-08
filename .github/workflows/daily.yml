@@ -128,7 +128,21 @@ jobs:
           set -e
           for t in tests/test_*.py; do
             echo "───── $t"
+            # ⚠⚠ 2026-12-08：这里原来写的是 `python3 "$t" | tail -3`。
+            #   管道退出码取的是【最后一个命令】(tail) 的状态，永远 0 ——
+            #   而 set -e 只看得见管道的退出码。也就是说：
+            #   **测试全红，这一 step 照样绿。** 写了 200+ 条断言，CI 一条没管过。
+            #   实证：test_gold_survey 的「存档必须能独立画出黄金曲线」已经失败很久
+            #   （11-28 那条调查丢了），本地红、CI 绿，谁都没发现。
+            #   改成用 PIPESTATUS 取 python 自己的退出码，红就是红。
+            set +e
             python3 "$t" | tail -3
+            code=${PIPESTATUS[0]}
+            set -e
+            if [ "$code" -ne 0 ]; then
+              echo "### ✗ $t 失败（退出码 $code）" >> $GITHUB_STEP_SUMMARY
+              exit "$code"
+            fi
           done
 
       - name: 回补（手动触发时）
