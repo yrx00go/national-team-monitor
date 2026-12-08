@@ -1838,16 +1838,32 @@ def main():
             print(f'  K 线：{out["kline"]["days"]} 天 '
                   f'{out["kline"]["from"]} ~ {out["kline"]["to"]}（{_desc}）')
             # 体检也记一笔：K 线停了就说明 fetch_kline.py 挂了
+            #
+            # ⚠⚠ 2026-12-08：「比基准更新」不等于「停在旧日期」。
+            #   12:13 那次线上报的是「停在 2026-12-08，需重跑 fetch_kline.py」——
+            #   而 12-08 恰恰是【比基准 asof=12-07 还新一天】。根因是那次 12:07（盘中）
+            #   跑了一次，fetch_kline 把当天半根蜡烛写进了 kline.json（已在那边修好）；
+            #   但这里更该修：**把「更新」说成「故障」，是最招人烦的一种假警报**
+            #   （_fh 里反复写的「狼来了」死法，换到 K 线这个入口又复发一次）。
+            #   所以判据拆成三档：没日期 = fail / 落后 = stale / 齐平或更新 = ok。
             _kd = (_kj.get('to') or '')[:10]
+            _kn = _kj.get('days') or 0
+            if not _kd:
+                _kstate, _knote = 'fail', '没有 K 线日期'
+            elif _kd >= asof:                 # ISO 日期串可以直接比大小
+                _kstate = 'ok'
+                _knote = ('不复权 %d 根' % _kn if _kd == asof
+                          else f'不复权 {_kn} 根（末 {_kd}，比基准 {asof} 新）')
+            else:
+                _kstate, _knote = 'stale', f'停在 {_kd}，需重跑 fetch_kline.py'
             health.append({
                 'key': 'kline', 'name': 'K 线（上证 / 黄金ETF）',
                 # ⚠ 比 asof 不比 today_real：凌晨跨日时会误报「停在昨天，需重跑」。
-                'state': 'ok' if _kd == asof else ('stale' if _kd else 'fail'),
+                'state': _kstate,
                 'last': _kd or None,
                 'lag': _fh._gap(_kd, asof) if _kd else None,
-                'got': _kj.get('days'), 'want': None,
-                'note': (f'不复权 {(_kj.get("days") or 0)} 根'
-                         if _kd == asof else f'停在 {_kd}，需重跑 fetch_kline.py'),
+                'got': _kn, 'want': None,
+                'note': _knote,
                 'days_bad': 0, 'days_silent': 0,
             })
         else:

@@ -106,6 +106,18 @@ def parse_tx_kline(js, sym):
         两个源的列序不同，照抄就会错，而且错得很安静。）
 
     腾讯的 node 键可能是 day / bfqkline / qfqday，取决于 fq 参数。
+
+    ⚠⚠ 2026-12-08 补：**必须过滤掉今天这根还没定稿的蜡烛**。
+      起因是体检栏在 12:08 12:13 那次运行后报
+        「K 线（上证 / 黄金ETF） 停在 2026-12-08，需重跑 fetch_kline.py」
+      —— 看着像抓取挂了，实际是**数据比基准还新**：那次是 12:07（盘中）
+      跑的，腾讯把当天半天的一根也返回了，于是 kline.json 的 to 变成 12-08，
+      而基准 asof 是 12-07（最后一根已收盘的），两者不等就判成 stale。
+      —— 和 11-12 修 fetch_price 的「价格混进半日价」是同一个病：
+         盘中那一根既不该入库，更不该在图上画成一根蜡烛。
+      判据用 _td.accept_day（=「这一天定稿了没有」），不是「是不是今天」。
+      ⚠ 注意不要把这条和「收盘后 runk 不到当天」混为一谈：accept_day 在
+        15:10 之后对今天返回 True，那时当天这根就该入库，收盘 K 线是必须有的。
     """
     node = (js.get('data') or {}).get(sym) or {}
     rows = node.get('day') or node.get('bfqkline') or node.get('qfqday') or []
@@ -122,6 +134,8 @@ def parse_tx_kline(js, sym):
             v = float(r[5])     # 量（股/份）
         except (TypeError, ValueError):
             continue
+        if not _td.accept_day(d):
+            continue            # 盘中半根 / 未来日期 → 不入库
         # 结构自检：高必须 >= 开/收/低，低必须 <= 开/收/高。
         # 这两条一旦不成立，就是列序解错了 —— 宁可不画，也不能画错形状。
         if h < max(o, c, lo) - 1e-9 or lo > min(o, c, h) + 1e-9:
