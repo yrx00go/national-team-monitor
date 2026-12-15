@@ -35,6 +35,20 @@ on:
     - cron: '30 13 * * 1-5'   # 21:30 CST 工作日：补份额（第一次）
     - cron: '30 15 * * 1-5'   # 23:30 CST 工作日：补份额（第二次，官方 23:00 之后）
     - cron: '10 0 * * 2-6'    # 08:10 CST 周二至周六：兜底补前一天
+    # ⚠⚠ 2026-12-15 加的两个兜底点。起因：页面停在 12-11，到 12-15 上午还没动。
+    #   查 Actions：最后一次定时运行是 12-12 22:40，之后 12-13（周日，本就没 cron）、
+    #   12-14 周一整天的 3 条 cron、12-15 的 00:10 一条都没跑。
+    #   这不是配置错 —— GitHub 的 schedule 是 best-effort：会延迟，也会被丢弃。
+    #   实测这个仓库的延迟从 4 分钟到 19 小时都有（#117 的 10:00 cron 到 19:17 才跑），
+    #   11-30 更是整天 0 条定时运行。原来 4 个点全部挤在「收盘后到次日早 8 点」，
+    #   只要那几条被延迟/丢掉，页面就会空窗到第二天甚至第三天。
+    #   多两个独立触发点（不依赖前一天晚上任何一条成功）+ 早晨再多一次早班：
+    #     00:00 CST（前一日晚间完整跑一遍，份额 23:00 后已发布）
+    #     06:00 CST（再兜一次；比 08:10 早 2 小时，延迟几小时后仍可能在上午落地）
+    #   ⚠ 字符串不在下面 case 的精确匹配里 → 走「全流程」，这是故意的：
+    #     兜底点本来就要把份额/价格/情绪全部补齐，不能只补份额。
+    - cron: '0 16 * * 1-5'    # 00:00 CST 周二至周六：晚间完整跑一遍
+    - cron: '0 22 * * 1-5'    # 06:00 CST 周二至周六：早晨兜底全流程
   # ⚠ 2026-11-12 深夜加：改了脚本能立刻跑一遍验证。
   #   原来只有 schedule + workflow_dispatch —— 意味着**推送代码不会触发任何运行**，
   #   每次改完都得记得手动 dispatch，忘一次就等于「改了但从没跑过」。
@@ -101,7 +115,7 @@ jobs:
     #     平常 8-10 分钟，留一倍余量 = 40。
     #   ⚠ 但别设成 2 小时：真挂在某个源上时，我们希望它是「失败」而不是
     #     「拖到把下一次定时任务顶掉」（同一个 concurrency group）。
-    timeout-minutes: 40
+    timeout-minutes: 50    # 2026-12-15: 40 → 50（实测最慢 30m29s，留一倍余量）
     # ⚠ 必须显式声明 outputs，否则 deploy 里的 needs.update.outputs.changed 永远是空，
     #   `if: != 'false'` 会判成 skip —— 页面就再也不会更新了（这个坑很隐蔽）
     outputs:
@@ -496,4 +510,19 @@ jobs:
         with:
           path: _site
       - id: deployment
+        uses: actions/deploy-pages@v4
+
+      # ⚠⚠ 2026-12-15 加：自动重试一次。
+      #   11-30、12-03、12-12 三次都撞到同一个 GitHub 侧抖动：
+      #     No artifacts named "github-pages" were found for this workflow run
+      #   产物明明在，deploy-pages 取元数据失败。前两次靠人工重跑/推代码救回来，
+      #   12-12 那次没人管 → 页面停在 12-11。
+      #   这里等 20 秒再试一次；再失败才算真失败（重试结果决定 job 状态）。
+      - name: 等 20 秒（artifact 元数据接口可能瞬时抖动）
+        if: ${{ always() && steps.deployment.outcome == 'failure' }}
+        run: sleep 20
+
+      - name: 重试部署（第一次部署失败时）
+        id: deployment_retry
+        if: ${{ always() && steps.deployment.outcome == 'failure' }}
         uses: actions/deploy-pages@v4
