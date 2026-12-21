@@ -625,12 +625,13 @@ tr.grp span{font-weight:400;color:#64748B}
       <div class="ps">左轴：价格（元）　右轴：份额（亿份）—— 两根轴的 0 都对齐在底部，各读各的</div>
     </div>
     <div class="legend">
-      <span><i class="ln" style="background:#B45309"></i>价格（元）— 左轴</span>
-      <span><i class="ln" style="background:#1D4ED8"></i>份额（亿份）— 右轴</span>
+      <span><i class="ln" style="background:#B45309"></i><span id="legPrice">价格（元）— 左轴</span></span>
+      <span><i class="ln" style="background:#1D4ED8"></i><span id="legShare">份额（亿份）— 右轴</span></span>
       <span class="mut">悬停看当日原始值与净流入</span>
     </div>
     <div class="chartbox" style="height:400px"><canvas id="cOverlay"></canvas></div>
     <div id="tsSingle"></div>
+    <div class="ps" id="singleNote" style="margin-top:8px;line-height:1.75"></div>
   </div>
 
   <div class="panel">
@@ -3240,11 +3241,114 @@ function buildTimeSlider(host,labels,onChange,target){
 //    而且切分点是人选的，换个人会切出另一套 11 段。
 // 保留：D.combo.turnover 与 D.cycle 数据仍由后端产出，只是页面不再渲染 ——
 //    以后若要用「卖出均价高于买入均价」这类结论，数据还在，不用重抓。
-// ---------- 单只 ----------
+// ---------- 单只：同指数合并（2026-12-21 OO 要求） ----------
+// OO 原话：「将相同的 ETF 直接进行汇总，不需要全部列出，只保留最大的量」。
+//   口径：core 按 index 合并成一个条目（沪深300=4只，科创50=汇金2只 588080+588050，
+//         上证50=2只，中证500=3只，创业板=3只，中证1000=4只）；
+//         观察池 obs 各自独立，不并进汇金口径（588000 华夏科创50 仍单独一条，且写明「观察」）。
+//   数据：份额、净流入、累计净流入、机构持仓 = 成员相加；
+//         价格 = 取规模最大那只的真实报价（不造加权价——市场上没有这个价）。
+//   显示：只列出有成员已满 MIN_DAYS（在 D.rows 里）的组；仍在累积的深市成员并入但不单独露头。
+function lastNum(a){for(let i=a.length-1;i>=0;i--)if(a[i]!=null)return a[i];return null;}
+function calcQuadLocal(sh,p,ds,win=20){
+  const cnt=[0,0,0,0];let n=0;const best={};
+  for(let i=win;i<sh.length;i++){
+    const a=sh[i-win],b=sh[i],pa=p[i-win],pb=p[i];
+    if(a==null||b==null||pa==null||pb==null||!a||!pa)continue;
+    const dsh=(b-a)/a,dpr=(pb-pa)/pa;n++;
+    if(dsh>0&&dpr<0)cnt[0]++;else if(dsh>0&&dpr>0)cnt[1]++;
+    else if(dsh<0&&dpr>0)cnt[2]++;else cnt[3]++;
+    if(dsh>=0.05&&dpr<=-0.03){
+      const y=ds[i].slice(0,4);
+      if(!best[y]||dsh>best[y].raw)best[y]={raw:dsh,date:ds[i],dsh:Math.round(dsh*1000)/10,dpr:Math.round(dpr*1000)/10};
+    }
+  }
+  if(!n)return null;
+  const raw=cnt.map(c=>c/n*100),fl=raw.map(x=>Math.floor(x));
+  const rest=100-fl.reduce((a,b)=>a+b,0);
+  const order=[0,1,2,3].sort((i,j)=>(raw[j]-fl[j])-(raw[i]-fl[i]));
+  for(let k=0;k<rest;k++)fl[order[k]]++;
+  return {win,n,pct:fl,cnt,best:Object.keys(best).sort().map(y=>({date:best[y].date,dsh:best[y].dsh,dpr:best[y].dpr}))};
+}
+function mergeRows(members){
+  if(members.length===1)return {data:Object.assign({},members[0],{_multi:false,_members:members})};
+  const aum=r=>{const p=lastNum(r.price_bfq)||lastNum(r.price)||0;return ((r.latest&&r.latest.shares)||0)*p;};
+  const top=members.slice().sort((a,b)=>aum(b)-aum(a))[0];
+  const dates=[...new Set(members.flatMap(r=>r.dates))].sort();
+  const maps=members.map(r=>{const o={};r.dates.forEach((d,i)=>o[d]=i);return o;});
+  const topMi=members.indexOf(top);
+  const sh=[],flow=[],price=[],cum=[],level=[];
+  let acc=0;
+  for(const dt of dates){
+    let s=0,f=0,hasF=false;
+    members.forEach((r,mi)=>{
+      const i=maps[mi][dt];if(i==null)return;
+      if(r.shares[i]!=null)s+=r.shares[i];
+      if(r.flow[i]!=null){f+=r.flow[i];hasF=true;}
+    });
+    sh.push(Math.round(s*100)/100);
+    flow.push(hasF?Math.round(f*100)/100:null);
+    if(hasF)acc+=f;
+    cum.push(Math.round(acc*10)/10);
+    const ti=maps[topMi][dt];
+    price.push(ti==null?null:top.price[ti]);
+  }
+  for(let i=0;i<dates.length;i++){
+    if(i<20){level.push(null);continue;}
+    const med=sh.slice(i-20,i).sort((a,b)=>a-b);
+    const m=(med[9]+med[10])/2;
+    level.push(m?Math.round((sh[i]/m-1)*10000)/100:null);
+  }
+  // 机构持仓：只汇总有半年报数据的成员（数据源只覆盖部分基金），覆盖率写进页面提示
+  const instMap={},instHave=[],instMiss=[];
+  members.forEach(r=>{
+    const h=(r.inst&&r.inst.history)||[];
+    if(!h.length){instMiss.push(r);return;}
+    instHave.push(r);
+    h.forEach(x=>{
+      if(!instMap[x.date])instMap[x.date]={date:x.date,total:0,inst:0};
+      instMap[x.date].total+=x.total_yi;
+      instMap[x.date].inst+=x.total_yi*x.inst_pct/100;
+    });
+  });
+  const ih=Object.values(instMap).sort((a,b)=>a.date<b.date?1:-1)
+    .map(x=>({date:x.date,inst_pct:x.total?Math.round(x.inst/x.total*10000)/100:0,total_yi:Math.round(x.total*10)/10}));
+  const latestIh=ih[0]||null;
+  const instShare=latestIh?Math.round(latestIh.total_yi*latestIh.inst_pct/10)/10:null;
+  const joins=members.filter(m=>m.dates[0]>dates[0]).map(m=>`${m.code} ${m.name} 自 ${m.dates[0]} 起并入`);
+  const n=members.length,last=dates.length-1;
+  const data={
+    _multi:true,_members:members,_top:top,_instHave:instHave,_instMiss:instMiss,_joins:joins,
+    index:top.index,role:top.role,code:top.code,name:top.name,manager:top.manager,
+    days:n>0?dates.length:0,dates,shares:sh,price,price_bfq:price,flow,cum,level,
+    quad:calcQuadLocal(sh,price,dates),
+    inst:{history:ih,latest:latestIh,inst_share_yi:instShare,scale:[]},
+    latest:{date:dates[last],shares:sh[last],price:price[last],flow:flow[last],cum:cum[last],level:level[last],
+      chg_1d:last>0&&sh[last-1]?Math.round((sh[last]/sh[last-1]-1)*1000)/10:null}
+  };
+  return {data};
+}
+const SGROUPS=(()=>{
+  const rows=D.rows||[],thin=D.thin||[];
+  const order=[],map=new Map();
+  rows.concat(thin).forEach(r=>{
+    const key=r.role==='core'?'core:'+r.index:'obs:'+r.code;
+    if(!map.has(key)){map.set(key,{index:r.index,role:r.role,members:[]});order.push(key);}
+    map.get(key).members.push(r);
+  });
+  return order.map(k=>map.get(k))
+    .filter(g=>g.members.some(m=>rows.includes(m)))
+    .map(g=>Object.assign(g,mergeRows(g.members)));
+})();
 let cur=0;
 let sSub=null;    // 单只叠加图对 SVIEW 的订阅句柄（切票时要解绑）
 const picker=document.getElementById('picker');
-picker.innerHTML=D.rows.map((r,i)=>`<button data-i="${i}" class="${i===0?'on':''}">${r.name}</button>`).join('');
+picker.innerHTML=SGROUPS.map((g,i)=>{
+  const d=g.data;
+  const label=d._multi?`${g.index}（${g.members.length}只·最大${d._top.code}）`:d.name;
+  const tip=d._multi?g.members.map(m=>m.code+' '+m.name).join(' + '):d.index;
+  return `<button data-i="${i}" class="${i===0?'on':''}" title="${tip}">${label}${d.role==='obs'?'·观察':''}</button>`;
+}).join('');
 picker.onclick=e=>{
   if(e.target.tagName!=='BUTTON')return;
   const i=+e.target.dataset.i;
@@ -3253,8 +3357,20 @@ picker.onclick=e=>{
 };
 function drawSingle(i){
   cur=i;
-  const r=D.rows[i];
-  document.getElementById('sTitle').textContent=`${r.code} ${r.name}　${r.manager}　${r.index}`;
+  const r=SGROUPS[i].data;
+  document.getElementById('sTitle').textContent=r._multi
+    ? `${r.index}　${r._members.length} 只合计　|　最大单只：${r._top.code} ${r._top.name}（${r._top.manager}）`
+    : `${r.code} ${r.name}　${r.manager}　${r.index}`;
+  document.getElementById('legPrice').textContent=r._multi?`价格（元，取最大单只 ${r._top.code}）— 左轴`:'价格（元）— 左轴';
+  document.getElementById('legShare').textContent=r._multi?`份额（亿份，${r._members.length} 只合计）— 右轴`:'份额（亿份）— 右轴';
+  const sNote=document.getElementById('singleNote');
+  if(r._multi){
+    const ms=r._members.map(m=>`${m.code} ${m.name}`).join(' + ');
+    sNote.innerHTML=`合计口径：${r.index} = ${ms}；<b>份额与净流入相加</b>，价格取规模最大单只 ${r._top.code} 的真实报价（不造加权价）。`+
+      (r._joins.length?`<br><span class="mut">口径变化：${r._joins.join('；')}——并入当天份额会跳一级，那是成员增加，不是行情。</span>`:'');
+  }else{
+    sNote.innerHTML='';
+  }
   ['cOverlay','cLevel'].forEach(k=>{if(charts[k]){charts[k].destroy();delete charts[k];}});
 
   // ===== 一张叠加图：左轴价格（元），右轴份额（亿份）=====
@@ -3280,13 +3396,14 @@ function drawSingle(i){
           title:c=>c[0].label,
           label:c=>{
             const k=c.dataIndex;
-            if(c.datasetIndex===0) return '价格：'+fmt(r.price[k],3)+' 元';
-            return '份额：'+fmt(r.shares[k])+' 亿份';
+            if(c.datasetIndex===0) return (r._multi?'价格（'+r._top.code+'）：':'价格：')+fmt(r.price[k],3)+' 元';
+            return (r._multi?'份额合计（'+r._members.length+'只）：':'份额：')+fmt(r.shares[k])+' 亿份';
           },
           // 累计净流入不进图，但悬停时给出 —— 它和份额高度重合，只是金额口径
           afterBody:c=>{
             const k=c[0].dataIndex;
-            return '区间累计净流入：'+sgn(r.cum[k])+' 亿'+(r.flow[k]!=null?('\n单日净流入：'+sgn(r.flow[k])+' 亿'):'');
+            const pfx=r._multi?'（合计）':'';
+            return '区间累计净流入'+pfx+'：'+sgn(r.cum[k])+' 亿'+(r.flow[k]!=null?('\n单日净流入'+pfx+'：'+sgn(r.flow[k])+' 亿'):'');
           }
         }}},
       scales:{
@@ -3298,7 +3415,7 @@ function drawSingle(i){
            grid:{color:'#F5F5F4'}},
         // 右轴＝份额。同样 beginAtZero，零点对齐后不会错位
         y1:{position:'right',beginAtZero:true,afterFit:s=>{s.width=68;},
-           title:{display:true,text:'份额（亿份）',font:{size:10},color:'#1D4ED8'},
+           title:{display:true,text:r._multi?'份额合计（亿份）':'份额（亿份）',font:{size:10},color:'#1D4ED8'},
            ticks:{font:{size:10},color:'#1D4ED8'},
            grid:{display:false}}
       }}
@@ -3318,19 +3435,22 @@ function drawSingle(i){
 
   // 水位与机构持仓：总份额与机构持有份额同为「亿份」，一根轴就能读，不需要指数化。
   const ih=(r.inst.history||[]).slice().reverse();
+  const lvLabels=ih.length?ih.map(x=>x.date):r.dates;
+  const lvBar=ih.length?ih.map(x=>+(x.total_yi*x.inst_pct/100).toFixed(2)):r.dates.map(()=>null);
+  const lvLine=ih.length?ih.map(x=>x.total_yi):r.shares;
   charts.cLevel=new Chart(document.getElementById('cLevel'),{
-    data:{labels:ih.map(x=>x.date),datasets:[
-      {type:'bar',label:'机构持有份额',data:ih.map(x=>+(x.total_yi*x.inst_pct/100).toFixed(2)),
+    data:{labels:lvLabels,datasets:[
+      {type:'bar',label:r._multi?'机构持有份额（已披露成员）':'机构持有份额',data:lvBar,
        backgroundColor:'#7F77DD',borderWidth:0,barPercentage:.6,order:2},
-      {type:'line',label:'总份额',data:ih.map(x=>x.total_yi),
-       borderColor:'#1D4ED8',borderWidth:1.8,pointRadius:2.5,pointBackgroundColor:'#1D4ED8',
+      {type:'line',label:r._multi?'总份额（已披露成员合计）':'总份额',data:lvLine,
+       borderColor:'#1D4ED8',borderWidth:1.8,pointRadius:ih.length?2.5:0,pointBackgroundColor:'#1D4ED8',
        tension:.15,order:1}
     ]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,
       plugins:{legend:{display:false},
         tooltip:{callbacks:{label:c=>c.dataset.label+'：'+fmt(c.parsed.y,2)+' 亿份'}}},
       scales:{
-        x:{ticks:{font:{size:10},color:C_GRAY},grid:{display:false}},
+        x:{ticks:{font:{size:10},color:C_GRAY,autoSkip:true,maxTicksLimit:ih.length?12:6,maxRotation:ih.length?45:0},grid:{display:false}},
         y:{position:'left',afterFit:s=>{s.width=54;},
            title:{display:true,text:'亿份',font:{size:10},color:C_GRAY},
            ticks:{font:{size:10},color:C_GRAY},grid:{color:'#F5F5F4'}}
@@ -3338,22 +3458,39 @@ function drawSingle(i){
   });
 
   const ins=r.inst.latest;
-  document.getElementById('levelNote').innerHTML=
-    `柱＝机构持有份额，线＝总份额，两者<b>单位相同（亿份）</b>，可以直接比高矮。`+
-    (ins?`　最新一期（${ins.date}）：总份额 ${fmt(ins.total_yi)} 亿份 × 机构占比 ${fmt(ins.inst_pct)}% = <b>${fmt(r.inst.inst_share_yi)} 亿份</b>。`:'')+
-    `<br><span class="mut">机构占比来自半年报，一年只有两个点，所以柱子稀疏；总份额是日频，所以线是连续的。
-      <b>两者时间尺度不同，不要拿某一根柱子去对应某一天的线。</b></span>`;
+  const levelNoteEl=document.getElementById('levelNote');
+  if(!ih.length){
+    levelNoteEl.innerHTML=
+      `这${r._multi?` ${r._members.length} 只（${r._members.map(x=>x.code).join('、')}）`:`只（${r.code} ${r.name}）`}在数据源里没有半年报持有人结构，所以没有柱子，只有线。`+
+      `<br><span class="mut">线＝${r._multi?'成员合计':''}总份额（日频，亿份）。</span>`;
+  }else if(r._multi){
+    const have=r._instHave.map(x=>`${x.code} ${x.name}`).join('、');
+    const miss=r._instMiss.map(x=>x.code).join('、');
+    levelNoteEl.innerHTML=
+      `柱＝机构持有份额，线＝总份额，单位相同（亿份）。${r.index} 合并后只有 <b>${r._instHave.length} 只</b>（${have}）有半年报持有人结构，`+
+      `所以这张图只画这 ${r._instHave.length} 只的合计，不是全组 ${r._members.length} 只。`+
+      (ins?`　最新一期（${ins.date}）：合计总份额 ${fmt(ins.total_yi)} 亿份 × 机构占比 ${fmt(ins.inst_pct)}% = <b>${fmt(r.inst.inst_share_yi)} 亿份</b>。`:'')+
+      (r._instMiss.length?`<br><span class="mut">⚠ 未包含：${miss}（数据源里没有它们的半年报持有人结构）；全组 ${r._members.length} 只的总份额看上方叠加图。</span>`:'')+
+      `<br><span class="mut">机构占比来自半年报，一年只有两个点；<b>两者时间尺度不同，不要拿某一根柱子去对应某一天的线。</b></span>`;
+  }else{
+    levelNoteEl.innerHTML=
+      `柱＝机构持有份额，线＝总份额，两者<b>单位相同（亿份）</b>，可以直接比高矮。`+
+      (ins?`　最新一期（${ins.date}）：总份额 ${fmt(ins.total_yi)} 亿份 × 机构占比 ${fmt(ins.inst_pct)}% = <b>${fmt(r.inst.inst_share_yi)} 亿份</b>。`:'')+
+      `<br><span class="mut">机构占比来自半年报，一年只有两个点，所以柱子稀疏；总份额是日频，所以线是连续的。
+        <b>两者时间尺度不同，不要拿某一根柱子去对应某一天的线。</b></span>`;
+  }
 
   // 四象限
   const q=r.quad, qb=document.getElementById('quadBox');
   if(!q){ qb.innerHTML='<p class="ps">该标的样本不足 20 日，暂不统计</p>'; return; }
+  const qNote=r._multi?`<p class="ps" style="margin-bottom:10px">口径：份额为 ${r._members.length} 只合计，价格为最大单只 ${r._top.code}（${r._top.name}），同一 20 日滚动窗口。</p>`:'';
   const names=['逆势承接','资金追高','获利了结','双杀'];
   const col=['#3730A3','#92400E','#57534E','#86198F'];
   const desc=['份额涨、价格跌 — 越跌越买',
               '份额涨、价格涨 — 追着买',
               '份额跌、价格涨 — 边涨边卖',
               '份额跌、价格跌 — 两边都在跑'];
-  qb.innerHTML=`
+  qb.innerHTML=qNote+`
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:11px;margin-bottom:14px">
     ${q.pct.map((p,i)=>`<div class="kpi" style="border-left:3px solid ${col[i]}">
       <div class="k">${names[i]}</div>
